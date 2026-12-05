@@ -8,12 +8,12 @@
 //                  applet other than the launcher runs). RGBA8 in the byte
 //                  order the GPU reads (A, B, G, R).
 //   stage_saver.h  the monitor's screensaver: the PocketJS mark with a small
-//                  "PocketJS" in Fredoka under it, on the brand's plum, RGB565. The stage moves it about
+//                  "PocketJS" in Inter Tight under it, on the brand's plum, RGB565. The stage moves it about
 //                  the monitor with the texture matrix; its plum border is
 //                  what the clamped texture shows around it.
 //
 // Rows run top to bottom; stage.c tiles both with the transfer engine at init.
-// The mark, the Fredoka and Inter faces and the SVG rasterizer are PocketJS's,
+// The mark, the Inter Tight and Inter faces and the SVG rasterizer are PocketJS's,
 // read from vendor/pocketjs.
 //
 //   bun devices/3ds/tools/stage-art.ts                write the headers
@@ -184,7 +184,10 @@ function hintHeader(): { text: string; rgba: Uint8Array; width: number; height: 
 /** The screensaver: the mark, and the name in small type under it, centred
  *  on plum. The plum margin is what the clamped edge repeats. */
 function saverHeader(): { text: string; rgba: Uint8Array; width: number; height: number } {
-  GlobalFonts.registerFromPath(join(BRAND, "Fredoka.ttf"), "Fredoka");
+  const fontPath = join(BRAND, "InterTight.ttf");
+  if (!GlobalFonts.registerFromPath(fontPath, "Inter Tight")) {
+    throw new Error(`stage saver: failed to load ${fontPath}`);
+  }
   // Rasterize the SVG at its drawn size, not at its viewBox's 32 units.
   const svg = readFileSync(MARK_SVG, "utf8").replace("<svg ", '<svg width="256" height="256" ');
   const mark = new Image();
@@ -194,7 +197,7 @@ function saverHeader(): { text: string; rgba: Uint8Array; width: number; height:
   g.scale(4, 4);
   g.fillStyle = PLUM;
   g.fillRect(0, 0, LAYOUT_W, LAYOUT_H);
-  g.font = `500 ${SAVER_NAME_PX}px Fredoka`;
+  g.font = `500 ${SAVER_NAME_PX}px "Inter Tight"`;
   const name = "PocketJS";
   const nameWidth = g.measureText(name).width;
   const gap = 6;

@@ -13,7 +13,7 @@ import { animationThemeSchema, type AnimationTheme } from "../../vendor/pocketjs
 export const POCKET_MANIFEST_VERSION = 2 as const;
 export const POCKET_MANIFEST_SCHEMA_ID = "https://pocketjs.dev/schema/pocket-2.json";
 
-export type PocketFramework = "solid" | "vue-vapor" | "octane";
+export type PocketFramework = "solid" | "vue-vapor";
 
 export interface PocketManifestV2 {
   readonly $schema: typeof POCKET_MANIFEST_SCHEMA_ID;
@@ -369,7 +369,7 @@ export const pocketManifestV2Schema = {
       properties: {
         entry: entrySchema,
         output: outputSchema,
-        framework: { enum: ["solid", "vue-vapor", "octane"] },
+        framework: { enum: ["solid", "vue-vapor"] },
         theme: { type: "string", minLength: 1 },
         aot: { type: "boolean" },
         model: { enum: ["rust", "compiled"] },

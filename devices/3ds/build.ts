@@ -662,7 +662,7 @@ export async function build3ds(argv: readonly string[]): Promise<string> {
       embedApp: true,
     }),
     POCKETJS_ROOT: containerPathFor(pocketjs, mounts),
-    POCKETJS_PICA_INCLUDE: containerPathFor(join(pocketjs, "devices/3ds/pocket-3ds-pica/include"), mounts),
+    POCKETJS_PICA_INCLUDE: containerPathFor(join(pocketjs, "gfx/3ds/pocket-3ds-pica/include"), mounts),
     POCKETJS_CORE_LIB: containerPathFor(coreLibrary, mounts),
     POCKETJS_QUICKJS_DIR: containerPathFor(quickJsDirectory, mounts),
     POCKETJS_APP_POCKET: containerPathFor(pocketOutput, mounts),

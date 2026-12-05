@@ -74,7 +74,7 @@ services two of them share**, and a change belongs to one of them:
   `pocket_package_open_source`. The
   platform's media, offload, SOC and worker sources are `platform/`; the
   platform's hooks, HID facts and input source (`platforms/3ds`), the PICA
-  renderer (`devices/3ds/pocket-3ds-pica`), the QuickJS facade and the engine
+  renderer (`gfx/3ds/pocket-3ds-pica`), the QuickJS facade and the engine
   crates are read from `vendor/pocketjs`; `devices/3ds/README.md` lists each.
 - `devices/psp/`: the PSP program, a Rust crate (`program/`) over PocketJS's
   `pocketjs-psp` library: the launcher as app 0 and the applets embedded
