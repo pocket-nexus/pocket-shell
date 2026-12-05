@@ -78,7 +78,7 @@ From PocketJS, compiled by the Makefile from `vendor/pocketjs`:
 
 ```
 platforms/3ds/                   hooks, unreserved HID facts, input source; the SMDH icons and their drawings
-devices/3ds/pocket-3ds-pica/     PICA renderer and vertex shader
+gfx/3ds/pocket-3ds-pica/         PICA renderer and vertex shader
 programs/native/quickjs/         the QuickJS facade (pocket_qjs_program.c)
 programs/native/runtime/include/ the native program's header
 engine/worker/                   the worker's sources and headers
@@ -87,7 +87,7 @@ engine/modules/offload/include/  offload queue headers
 contracts/generated/             pocket_runtime.h, pocket_spec.h and the driver contracts
 ```
 
-The independent renderer lives in PocketJS `devices/3ds/pocket-3ds-pica`. It links the
+The independent renderer lives in PocketJS `gfx/3ds/pocket-3ds-pica`. It links the
 public runtime ABI helpers for DrawList decoding and guarded glyph pages; it has
 no dependency on `Ui`, QuickJS, camera, media or the launcher.
 
@@ -879,7 +879,7 @@ PocketJS `apps/nexus` is the reference scene ([Physics](../../vendor/pocketjs/si
 
 ## PICA renderer and display outputs
 
-PocketJS `devices/3ds/pocket-3ds-pica/src/driver.c` implements the public Renderer and
+PocketJS `gfx/3ds/pocket-3ds-pica/src/driver.c` implements the public Renderer and
 DisplayOutput vtables. The shared DrawList visitor validates the complete stream
 before invoking callbacks and supplies inherited clipping. The driver batches
 adjacent operations with the same texture and scissor.

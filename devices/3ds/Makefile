@@ -67,7 +67,7 @@ POCKETJS_GUEST := $(POCKETJS_ROOT)/engine/guest-quickjs
 # libpocketjs_3ds_core.a links the program crate without built-in outputs.
 POCKETJS_NATIVE_QUICKJS := $(POCKETJS_ROOT)/programs/native/quickjs
 POCKETJS_NATIVE_PROGRAM_INCLUDE := $(POCKETJS_ROOT)/programs/native/runtime/include
-POCKETJS_PICA_INCLUDE ?= $(POCKETJS_ROOT)/devices/3ds/pocket-3ds-pica/include
+POCKETJS_PICA_INCLUDE ?= $(POCKETJS_ROOT)/gfx/3ds/pocket-3ds-pica/include
 BUILD := $(POCKETJS_BUILD_DIR)
 OUT := $(POCKETJS_OUT_3DSX)
 # 3dsxtool reads the recovery guest out of a RomFS directory.
@@ -168,7 +168,7 @@ $(BUILD) $(ROMFS):
 
 # The PICA200 vertex shader is assembled and linked in as data; there is no
 # fragment shader on this GPU (the independent PICA driver configures TEV stages).
-$(BUILD)/vshader.shbin: $(POCKETJS_ROOT)/devices/3ds/pocket-3ds-pica/src/vshader.v.pica | $(BUILD)
+$(BUILD)/vshader.shbin: $(POCKETJS_ROOT)/gfx/3ds/pocket-3ds-pica/src/vshader.v.pica | $(BUILD)
 	$(PICASSO) -o $@ $<
 
 # bin2s writes both files in one invocation. `&:` tells parallel make they are
@@ -204,7 +204,7 @@ $(FLAGS_STAMP).probe: | $(BUILD)
 	@rm -f $(FLAGS_STAMP).new
 $(FLAGS_STAMP): $(FLAGS_STAMP).probe ;
 
-$(BUILD)/pica_driver.o: $(POCKETJS_ROOT)/devices/3ds/pocket-3ds-pica/src/driver.c $(wildcard $(POCKETJS_PICA_INCLUDE)/*.h) $(wildcard $(POCKETJS_CONTRACTS)/*.h) $(FLAGS_STAMP) | $(BUILD)
+$(BUILD)/pica_driver.o: $(POCKETJS_ROOT)/gfx/3ds/pocket-3ds-pica/src/driver.c $(wildcard $(POCKETJS_PICA_INCLUDE)/*.h) $(wildcard $(POCKETJS_CONTRACTS)/*.h) $(FLAGS_STAMP) | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/worker_core.o: $(POCKETJS_WORKER)/src/worker.c $(wildcard $(POCKETJS_WORKER)/include/pocket/*.h) $(FLAGS_STAMP) | $(BUILD)

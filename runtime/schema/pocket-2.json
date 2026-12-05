@@ -258,8 +258,7 @@
         "framework": {
           "enum": [
             "solid",
-            "vue-vapor",
-            "octane"
+            "vue-vapor"
           ]
         },
         "theme": {

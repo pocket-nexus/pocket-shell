@@ -178,7 +178,7 @@ Pocket Shell's ids:
 | --- | --- | --- |
 | `entry` | yes | The entry module, `.ts` or `.tsx`, relative to the project root (the app contract's directory unless `--project-root` says otherwise). No leading slash, no `..` segment. |
 | `output` | no | The artifact name: lowercase, digits and single hyphens, at most 64 characters. Absent, the entry's basename without its extension; `src/Main.tsx` then fails with `app.outputUnderivable`, so set `output`. |
-| `framework` | yes | `solid`, `vue-vapor` or `octane`. See PocketJS [Frameworks](../vendor/pocketjs/site/content/docs/frameworks.md). |
+| `framework` | yes | `solid` or `vue-vapor`. See PocketJS [Frameworks](../vendor/pocketjs/site/content/docs/frameworks.md). |
 | `tickHz` | no | Core ticks per virtual second the package is compiled at, **1 through 60, default 60**. Resolution fails with `app.tickHz` when no cadence of the target divides it. A host presents at the largest cadence the rate is a multiple of and advances the core `tickHz ÷ cadence` ticks per frame. |
 | `theme` | no | Path to a `.ts` module or `.json` file whose default export holds the animation theme, below. |
 | `aot` | no | `true` admits the Solid component graph to the AOT view subset; a resolution for the AOT execution class requires it. PocketJS `pocket compile --aot` reads the `app` section of a host config, not this field. See PocketJS [MicroTS](../vendor/pocketjs/site/content/docs/microts.md). |
