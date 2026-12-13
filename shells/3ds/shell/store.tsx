@@ -192,13 +192,13 @@ export function storePage(env: StoreEnv, stack: NavStack, layer: LayerContext): 
   const details = (app: LinkCatalogApp) => stack.push(`store.app:${app.id}`);
   const emptyButton = (): { id: string; label: string; run: () => void } | undefined => {
     const now = mode();
-    if (now === "unpaired" || now === "searching") return { id: "store.settings", label: "Mac Settings", run: () => stack.push("mac") };
+    if (now === "unpaired" || now === "searching") return { id: "store.settings", label: "Hub Settings", run: () => stack.push("mac") };
     if (now === "error") return { id: "store.retry", label: "Try Again", run: () => sys.loadCatalog() };
     return undefined;
   };
   const offered = () => {
     const count = apps().length;
-    return `${count} ${count === 1 ? "applet" : "applets"} offered by ${sys.link().companion?.name ?? "this Mac"}`;
+    return `${count} ${count === 1 ? "applet" : "applets"} offered by ${sys.link().companion?.name ?? "this computer"}`;
   };
   const reload: NavButton = { id: "store.reload", label: "Reload", kind: "plain", run: () => sys.loadCatalog() };
   // The Scan a Code... row, on a console that installs from a code; the
@@ -209,8 +209,8 @@ export function storePage(env: StoreEnv, stack: NavStack, layer: LayerContext): 
   const scanCode = () => stack.push("scan.install");
 
   return {
-    title: () => (sys.link().state === LINK_STATE.linked ? sys.link().companion?.name ?? "Mac" : "Mac"),
-    backLabel: "Mac",
+    title: () => (sys.link().state === LINK_STATE.linked ? sys.link().companion?.name ?? "Hub" : "Hub"),
+    backLabel: "Hub",
     right: () => (mode() === "list" || mode() === "empty" ? reload : null),
     content: {
       view: () => (
@@ -231,8 +231,8 @@ export function storePage(env: StoreEnv, stack: NavStack, layer: LayerContext): 
               spinner={mode() === "loading" || mode() === "searching"}
               title={{
                 unavailable: "No Pocket Link",
-                unpaired: "No Mac Paired",
-                searching: "Looking for Your Mac",
+                unpaired: "No Computer Paired",
+                searching: "Looking for a Computer",
                 unoffered: "No Applets Offered",
                 loading: "Loading",
                 error: "Could Not Load Applets",
@@ -242,13 +242,13 @@ export function storePage(env: StoreEnv, stack: NavStack, layer: LayerContext): 
               message={{
                 unavailable: "This console's runtime has no Pocket Link.",
                 unpaired: sys.pairsByCode() || sys.showsPairCode()
-                  ? "Pair a Mac in Settings > Mac to install\nthe applets it offers this console."
-                  : "Set this console up from Pocket Hub\non your Mac to install its applets.",
-                searching: `Open Pocket Hub on ${sys.link().companion?.name ?? "your Mac"}.\nThe console links when it hears the Mac.`,
-                unoffered: `Pocket Hub on ${sys.link().companion?.name ?? "this Mac"}\noffers no applets to this console.`,
-                loading: "Asking the Mac for its applets...",
-                error: sys.catalogError() || "The Mac did not answer.",
-                empty: "Add a Pocket applet to Pocket Hub\non the Mac and it appears here.",
+                  ? "Connect over USB or pair a computer in\nSettings > Hub to install its applets."
+                  : "Set this console up from Pocket Hub\non your computer to install its applets.",
+                searching: `Open Pocket Hub on ${sys.link().companion?.name ?? "your computer"}.\nThe console links over USB or Wi-Fi.`,
+                unoffered: `Pocket Hub on ${sys.link().companion?.name ?? "this computer"}\noffers no applets to this console.`,
+                loading: "Asking the computer for its applets...",
+                error: sys.catalogError() || "The computer did not answer.",
+                empty: "Add a Pocket applet to Pocket Hub\non your computer and it appears here.",
                 list: "",
               }[mode()]}
               button={emptyButton()}
@@ -368,7 +368,7 @@ export function storeAppPage(env: StoreEnv, appId: string, _stack: NavStack, lay
       view: () => (
         <Show
           when={app()}
-          fallback={<Text class="absolute left-0 top-[80] text-sm text-[#4c566c] font-bold text-center" style={{ width: SCREEN_W }}>The Mac no longer offers this app.</Text>}
+          fallback={<Text class="absolute left-0 top-[80] text-sm text-[#4c566c] font-bold text-center" style={{ width: SCREEN_W }}>The computer no longer offers this app.</Text>}
         >
           {(current) => {
             const tint = appTint(current().id);
@@ -377,7 +377,7 @@ export function storeAppPage(env: StoreEnv, appId: string, _stack: NavStack, lay
                 <Tile x={12} y={12} size={DETAIL_ICON} {...tint} />
                 <Text class="absolute text-lg text-[#ffffffb0] font-bold" style={{ insetL: DETAIL_TEXT_X, insetT: 13 }}>{ellipsize(current().title, FONT.lgBold, SCREEN_W - DETAIL_TEXT_X - 10)}</Text>
                 <Text class="absolute text-lg text-black font-bold" style={{ insetL: DETAIL_TEXT_X, insetT: 12 }}>{ellipsize(current().title, FONT.lgBold, SCREEN_W - DETAIL_TEXT_X - 10)}</Text>
-                <Text class="absolute text-xs text-[#4f5663]" style={{ insetL: DETAIL_TEXT_X, insetT: 34 }}>{ellipsize(sys.link().companion?.name ?? "Mac", FONT.xs, SCREEN_W - DETAIL_TEXT_X - 10)}</Text>
+                <Text class="absolute text-xs text-[#4f5663]" style={{ insetL: DETAIL_TEXT_X, insetT: 34 }}>{ellipsize(sys.link().companion?.name ?? "Hub", FONT.xs, SCREEN_W - DETAIL_TEXT_X - 10)}</Text>
                 <Text class={sys.installs()[current().id]?.error ? "absolute text-xs text-[#c4241b]" : "absolute text-xs text-[#6d7584]"} style={{ insetL: DETAIL_TEXT_X, insetT: 49 }}>{meta()}</Text>
                 <Pill app={current()} sys={sys} press={press} id={buttonId} x={DETAIL_TEXT_X} y={64 - 2} w={DETAIL_BUTTON_W} />
                 <Text class="absolute left-[18] text-sm text-[#ffffffb0] font-bold" style={{ insetT: DETAIL_HEAD_H + 5 }}>Description</Text>

@@ -34,6 +34,10 @@ typedef struct pocket_http_esp_companion {
   bool (*take)(void *context, uint32_t id, pocket_http_esp_fact *fact);
   /* Cancel a request that has not ended and release its id. */
   void (*close)(void *context, uint32_t id);
+  /* Optional: true when non-companion URLs should also go through this
+   * transport (for example while USB-tethered or while Wi-Fi has no address
+   * and the paired Hub offers net.http). NULL routes companion.pocket alone. */
+  bool (*fallback)(void *context);
   void *context;
 } pocket_http_esp_companion;
 

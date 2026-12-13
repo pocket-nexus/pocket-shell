@@ -391,10 +391,12 @@ void link_host_identity(char *name, size_t name_capacity, char *model,
 
 const char *link_host_directory(void) { return link_dir; }
 
-bool link_host_net_ready(void) { return wifi_online(); }
+bool link_host_net_ready(void) { return wifi_online() || usb_link_attached(); }
 
 void link_host_address(char *out, size_t capacity) {
   wifi_address(out, capacity);
+  if (out[0] == '\0' && usb_link_attached())
+    snprintf(out, capacity, "127.0.0.1");
 }
 
 void *pocket_system_link_malloc(size_t size) {
@@ -890,6 +892,7 @@ esp_err_t pocketjs_system_start(const pocketjs_system_config_t *settings) {
     return result;
   if (settings->wifi)
     wifi_start(settings->wifi_prepare);
+  usb_link_start();
   started = true;
   return ESP_OK;
 }
@@ -1157,6 +1160,10 @@ static void companion_close_job(void *argument) {
   companion_close(((CompanionCall *)argument)->id);
 }
 
+static void companion_available_job(void *argument) {
+  *(bool *)argument = companion_available();
+}
+
 static uint32_t route_start(void *context, const uint8_t *descriptor,
                             size_t length, char *error, size_t capacity) {
   (void)context;
@@ -1181,8 +1188,20 @@ static void route_close(void *context, uint32_t id) {
   system_run(companion_close_job, &call);
 }
 
-static const pocket_http_esp_companion companion_route = {
-    .start = route_start, .take = route_take, .close = route_close};
+static bool route_fallback(void *context) {
+  (void)context;
+  if (wifi_online() && !usb_link_attached())
+    return false;
+  bool ok = false;
+  system_run(companion_available_job, &ok);
+  return ok;
+}
+
+static const pocket_http_esp_companion companion_route = {.start = route_start,
+                                                          .take = route_take,
+                                                          .close = route_close,
+                                                          .fallback =
+                                                              route_fallback};
 
 const pocket_http_esp_companion *pocketjs_system_companion(void) {
   return &companion_route;

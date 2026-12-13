@@ -3396,3 +3396,43 @@ not run on a device in this form.
 program offers 16,384 only); four streams read together; two connections
 with one device id; the radio switched off and on under a link, which
 needs a person at the console; anything on an Old 3DS.
+
+## USB-C Serial/JTAG carrier (M5Stack Tab5)
+
+On an ESP32-P4 device whose USB-C port exposes the Espressif USB Serial/JTAG
+CDC-ACM line (`303a:1001`), the firmware carries Pocket Link 2 over that line
+alongside UTF-8 console logs (`devices/m5stack/.../pocket_system/src/usb_link.c`).
+The Link 2 client stays unchanged: the firmware binds a loopback listener on
+**`127.0.0.1:8628`** and delivers received beacons to **`127.0.0.1:8627`**,
+so the cable substitutes for Wi-Fi while a Hub answers on it.
+
+### Packet framing
+
+Every packet is **`F5 50 <type:u8> <len:u16-le> <payload> <crc16-le>`**, with
+at most **2,048 payload bytes** and **CRC-16/CCITT-FALSE** (polynomial `0x1021`,
+initial `0xFFFF`) computed over `<type>`, `<len>`, and `<payload>`. `0xF5` is
+invalid in UTF-8, so readers treat bytes outside valid CRC-checked frames as
+console logs.
+
+| Type | Direction | Payload |
+| --- | --- | --- |
+| `0x01` `HELLO` | device to Hub, every 1 s | `link.status()` JSON (`device.id`, `device.name`, `device.model`, `paired`) |
+| `0x02` `ATTACH` | Hub to device, every 1 s | empty; refreshes the 3 s cable liveness timer |
+| `0x10` `OPEN` | device to Hub | `conn:u8`, `window:u32-le` (initial RX credit, **8,192 bytes**) |
+| `0x11` `DATA` | both | `conn:u8`, stream bytes (at most 2,047 bytes per packet) |
+| `0x12` `CLOSE` | both | `conn:u8` |
+| `0x13` `CREDIT` | device to Hub | `conn:u8`, `bytes:u32-le` (forwarded to loopback; granted in **2,048-byte** steps) |
+| `0x20` `PAIR` | Hub to device | JSON `{"id":"<16-hex>","key":"<64-hex>","name":"<hub>","port":8628}` |
+| `0x21` `BEACON` | Hub to device, every 1 s | 64-byte Pocket Link 2 beacon (§2.2) |
+
+### Discovery and cable pairing
+
+A Hub scanning Espressif USB Serial/JTAG ports **probes passively**: it waits
+for a CRC-valid `HELLO` packet before writing any byte, so unrelated boards on
+other ports receive nothing. On a valid `HELLO` whose `paired` list omits the
+Hub's id (or when the Hub holds no record for `device.id`), the Hub mints a
+32-byte key, records the device in its store, and sends `PAIR`. The physical
+USB-C cable is the trust boundary: the device writes `companions/<hub id>.txt`
+with address `127.0.0.1` and reloads `link2`, then connects over the loopback
+bridge.
+

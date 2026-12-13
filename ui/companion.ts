@@ -10,22 +10,22 @@ export function tethered(): boolean {
   return platform.target === "rg-ds-plus";
 }
 
-/** "this device" or "your Mac" */
-export const yourComputer = (): string => (tethered() ? "this device" : "your Mac");
+/** "this device" or "your computer" */
+export const yourComputer = (): string => (tethered() ? "this device" : "your computer");
 
-/** "This device" or "The Mac", to start a sentence. */
-export const theComputer = (): string => (tethered() ? "This device" : "The Mac");
+/** "This device" or "The computer", to start a sentence. */
+export const theComputer = (): string => (tethered() ? "This device" : "The computer");
 
 /** Where to put a service's sign-in, said as an instruction. */
 export function serviceSetup(service: string, what: string): string {
   return tethered()
     ? `put ${what} in ~/.local/share/omarchy-pocket/companion/services/${service}/ on this device`
-    : `on the Mac run: bun tools/companion.ts service ${service} ${what.replace(/^its /, "")}`;
+    : `on your computer run: bun tools/companion.ts service ${service} ${what.replace(/^its /, "")}`;
 }
 
 /** What a reader sees when the services do not answer. */
 export function notLinked(app: string, verb = "loads"): { title: string; detail: string } {
   return tethered()
     ? { title: "omarchy-pocketd is not answering", detail: `${app} ${verb} through omarchy-pocketd on this device. Check it with: systemctl status omarchy-pocketd` }
-    : { title: "Not linked to a Mac", detail: `${app} ${verb} through your Mac. Pair one in Settings > Mac and open Pocket Hub.` };
+    : { title: "Not linked to a computer", detail: `${app} ${verb} through a paired computer. Connect over USB or pair in Settings > Hub.` };
 }

@@ -268,7 +268,7 @@ export function createSpringboard(env: SpringboardEnv): Springboard {
   });
 
   const appFor = (key: string): ShellApp | null => (key.startsWith("app:") ? apps().find((app) => appKey(app.output) === key) ?? null : null);
-  const titleFor = (key: string) => (key === SETTINGS_KEY ? "Settings" : key === MAC_KEY ? "Mac" : appFor(key)?.title ?? "");
+  const titleFor = (key: string) => (key === SETTINGS_KEY ? "Settings" : key === MAC_KEY ? "Hub" : appFor(key)?.title ?? "");
   const tileFor = (key: string): Omit<TileProps, "x" | "y" | "size"> => {
     if (key === SETTINGS_KEY) return { art: ICONS.general.art };
     if (key === MAC_KEY) return { art: ICONS.mac.art };
@@ -595,7 +595,7 @@ export function createSpringboard(env: SpringboardEnv): Springboard {
       </View>
       <Show when={apps().length === 0 && gridKeys().length === 0}>
         <Text class="absolute left-0 text-sm text-[#ffffffd0] font-bold text-center" style={{ insetT: COMPACT ? 58 : Math.round(DOCK_LINE * 0.35), width: PAGE_W }}>No applets yet</Text>
-        <Text class="absolute left-0 text-xs text-[#ffffffa0] text-center" style={{ insetT: COMPACT ? 78 : Math.round(DOCK_LINE * 0.35) + 20, width: PAGE_W }}>{sys.tethered ? "This console's applets come with its build." : "Open Mac below to install applets from your Mac."}</Text>
+        <Text class="absolute left-0 text-xs text-[#ffffffa0] text-center" style={{ insetT: COMPACT ? 78 : Math.round(DOCK_LINE * 0.35) + 20, width: PAGE_W }}>{sys.tethered ? "This console's applets come with its build." : "Open Hub below to install applets from your computer."}</Text>
       </Show>
       <Show when={pages() > 1}>
         <For each={Array.from({ length: pages() }, (_, index) => index)}>
