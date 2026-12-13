@@ -40,6 +40,8 @@
 
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
+#include "esp_attr.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_timer.h"
@@ -59,12 +61,16 @@
 #define USB_BEACON_PORT LINK2_BEACON_PORT
 #define USB_MAX_PAYLOAD 2048
 #define USB_ATTACH_TIMEOUT_US (3 * 1000 * 1000)
-#define USB_RX_BUFFER 16384
-#define USB_TX_BUFFER 16384
+/* Ring buffers sit in internal RAM, which the Tab5 reserves for render strips,
+ * PPA masks, JPEG DMA and the coprocessor link. Keep them compact and move
+ * task stacks and packet scratch to PSRAM. */
+#define USB_RX_BUFFER 6144
+#define USB_TX_BUFFER 2560
 /* DATA bytes the hub may have in flight toward the console: the driver drops
  * what does not fit its RX ring, so the window stays well below it. */
-#define USB_DATA_WINDOW 8192
-#define USB_CREDIT_STEP 2048
+#define USB_DATA_WINDOW 4096
+#define USB_CREDIT_STEP 1024
+#define USB_TASK_CAPS (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
 
 enum {
   PKT_HELLO = 0x01,
@@ -84,7 +90,8 @@ static _Atomic int client_fd = -1;
 static _Atomic uint8_t conn_id;
 static size_t credit_owed;
 static uint8_t credit_conn;
-static uint8_t tx_packet[USB_MAX_PAYLOAD + 7];
+static EXT_RAM_BSS_ATTR uint8_t tx_packet[USB_MAX_PAYLOAD + 7];
+static int beacon_fd = -1;
 
 static uint16_t crc16(const uint8_t *bytes, size_t length, uint16_t crc) {
   for (size_t i = 0; i < length; i++) {
@@ -221,18 +228,31 @@ static void pair_job(void *argument) {
 }
 
 static void deliver_beacon(const uint8_t *bytes, size_t length) {
-  int fd = socket(AF_INET, SOCK_DGRAM, 0);
-  if (fd < 0)
+  /* While a USB Link 2 TCP session is already open, the client does not follow
+   * beacons; skip the loopback UDP traffic to keep frame latency steady. */
+  if (atomic_load(&client_fd) >= 0)
     return;
-  struct sockaddr_in from = {.sin_family = AF_INET,
-                             .sin_addr.s_addr = htonl(INADDR_LOOPBACK),
-                             .sin_port = 0};
+  if (beacon_fd < 0) {
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0)
+      return;
+    struct sockaddr_in from = {.sin_family = AF_INET,
+                               .sin_addr.s_addr = htonl(INADDR_LOOPBACK),
+                               .sin_port = 0};
+    if (bind(fd, (struct sockaddr *)&from, sizeof from) != 0) {
+      close(fd);
+      return;
+    }
+    beacon_fd = fd;
+  }
   struct sockaddr_in to = {.sin_family = AF_INET,
                            .sin_addr.s_addr = htonl(INADDR_LOOPBACK),
                            .sin_port = htons(USB_BEACON_PORT)};
-  bind(fd, (struct sockaddr *)&from, sizeof from);
-  sendto(fd, bytes, length, 0, (struct sockaddr *)&to, sizeof to);
-  close(fd);
+  if (sendto(beacon_fd, bytes, length, 0, (struct sockaddr *)&to, sizeof to) <
+      0) {
+    close(beacon_fd);
+    beacon_fd = -1;
+  }
 }
 
 static void packet(uint8_t type, const uint8_t *payload, size_t length) {
@@ -298,8 +318,8 @@ static void packet(uint8_t type, const uint8_t *payload, size_t length) {
 
 static void rx_task(void *unused) {
   (void)unused;
-  static uint8_t chunk[512];
-  static uint8_t body[USB_MAX_PAYLOAD + 2];
+  static EXT_RAM_BSS_ATTR uint8_t chunk[512];
+  static EXT_RAM_BSS_ATTR uint8_t body[USB_MAX_PAYLOAD + 2];
   enum { WAIT_F5, WAIT_50, TYPE, LEN0, LEN1, BODY } state = WAIT_F5;
   uint8_t type = 0;
   size_t length = 0;
@@ -353,7 +373,7 @@ static void rx_task(void *unused) {
 
 static void relay_task(void *unused) {
   (void)unused;
-  static uint8_t buffer[USB_MAX_PAYLOAD - 1];
+  static EXT_RAM_BSS_ATTR uint8_t buffer[USB_MAX_PAYLOAD - 1];
   int listener = -1;
   for (;;) {
     if (listener < 0) {
@@ -418,12 +438,36 @@ static void status_job(void *argument) {
 
 static void hello_task(void *unused) {
   (void)unused;
-  static StatusJob job;
+  static EXT_RAM_BSS_ATTR StatusJob job;
   for (;;) {
-    system_run(status_job, &job);
-    send_packet(PKT_HELLO, 0, false, job.json, job.length);
+    /* Once the Hub has an open Link 2 TCP session over the cable, it already
+     * knows this device and receives live status over Link 2; skip HELLO so we
+     * do not preempt the render loop on pocket_sys every second. */
+    if (atomic_load(&client_fd) < 0) {
+      system_run(status_job, &job);
+      send_packet(PKT_HELLO, 0, false, job.json, job.length);
+    }
     vTaskDelay(pdMS_TO_TICKS(1000));
   }
+}
+
+typedef struct {
+  SemaphoreHandle_t done;
+  esp_err_t err;
+} InstallJob;
+
+/* Drivers allocate their interrupts on the core that installs them. Install
+ * USB Serial/JTAG on core 1 so its ISR stays off core 0 (runner and display).
+ */
+static void install_driver_task(void *argument) {
+  InstallJob *job = argument;
+  usb_serial_jtag_driver_config_t config = {.rx_buffer_size = USB_RX_BUFFER,
+                                            .tx_buffer_size = USB_TX_BUFFER};
+  job->err = usb_serial_jtag_driver_install(&config);
+  if (job->err == ESP_OK || job->err == ESP_ERR_INVALID_STATE)
+    usb_serial_jtag_vfs_use_driver();
+  xSemaphoreGive(job->done);
+  vTaskDelete(NULL);
 }
 
 void usb_link_start(void) {
@@ -435,16 +479,26 @@ void usb_link_start(void) {
     return;
   }
   tx_lock = xSemaphoreCreateMutex();
-  usb_serial_jtag_driver_config_t config = {.rx_buffer_size = USB_RX_BUFFER,
-                                            .tx_buffer_size = USB_TX_BUFFER};
-  esp_err_t err = usb_serial_jtag_driver_install(&config);
-  if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
-    ESP_LOGW(TAG, "USB Serial/JTAG driver: %s", esp_err_to_name(err));
+  InstallJob job = {.done = xSemaphoreCreateBinary(), .err = ESP_FAIL};
+  if (job.done == NULL ||
+      xTaskCreatePinnedToCore(install_driver_task, "usb_jtag_init", 3072, &job,
+                              2, NULL, 1) != pdPASS) {
+    if (job.done != NULL)
+      vSemaphoreDelete(job.done);
+    ESP_LOGW(TAG, "USB Serial/JTAG driver: could not start init task");
     return;
   }
-  usb_serial_jtag_vfs_use_driver();
-  xTaskCreatePinnedToCore(rx_task, "usb_link_rx", 4096, NULL, 4, NULL, 1);
-  xTaskCreatePinnedToCore(relay_task, "usb_link", 4096, NULL, 4, NULL, 1);
-  xTaskCreatePinnedToCore(hello_task, "usb_hello", 3072, NULL, 2, NULL, 1);
+  xSemaphoreTake(job.done, portMAX_DELAY);
+  vSemaphoreDelete(job.done);
+  if (job.err != ESP_OK && job.err != ESP_ERR_INVALID_STATE) {
+    ESP_LOGW(TAG, "USB Serial/JTAG driver: %s", esp_err_to_name(job.err));
+    return;
+  }
+  xTaskCreatePinnedToCoreWithCaps(rx_task, "usb_link_rx", 4096, NULL, 2, NULL,
+                                  1, USB_TASK_CAPS);
+  xTaskCreatePinnedToCoreWithCaps(relay_task, "usb_link", 4096, NULL, 2, NULL,
+                                  1, USB_TASK_CAPS);
+  xTaskCreatePinnedToCoreWithCaps(hello_task, "usb_hello", 3072, NULL, 1, NULL,
+                                  1, USB_TASK_CAPS);
   ESP_LOGI(TAG, "Pocket Link 2 over USB-C on 127.0.0.1:%d", USB_LINK_PORT);
 }

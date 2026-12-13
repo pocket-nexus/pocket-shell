@@ -3416,9 +3416,9 @@ console logs.
 
 | Type | Direction | Payload |
 | --- | --- | --- |
-| `0x01` `HELLO` | device to Hub, every 1 s | `link.status()` JSON (`device.id`, `device.name`, `device.model`, `paired`) |
+| `0x01` `HELLO` | device to Hub, every 1 s while no TCP session is open | `link.status()` JSON (`device.id`, `device.name`, `device.model`, `paired`) |
 | `0x02` `ATTACH` | Hub to device, every 1 s | empty; refreshes the 3 s cable liveness timer |
-| `0x10` `OPEN` | device to Hub | `conn:u8`, `window:u32-le` (initial RX credit, **8,192 bytes**) |
+| `0x10` `OPEN` | device to Hub | `conn:u8`, `window:u32-le` (initial RX credit, **4,096 bytes**) |
 | `0x11` `DATA` | both | `conn:u8`, stream bytes (at most 2,047 bytes per packet) |
 | `0x12` `CLOSE` | both | `conn:u8` |
 | `0x13` `CREDIT` | device to Hub | `conn:u8`, `bytes:u32-le` (forwarded to loopback; granted in **2,048-byte** steps) |
