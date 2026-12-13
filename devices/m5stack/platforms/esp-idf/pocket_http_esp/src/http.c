@@ -572,6 +572,9 @@ static int32_t perform(slot *s) {
   s->fields_length = s->field_count = 0;
   if (d->config.companion && pocket_http_esp_companion_url(s->url))
     return perform_companion(s);
+  if (d->config.companion && d->config.companion->fallback &&
+      d->config.companion->fallback(d->config.companion->context))
+    return perform_companion(s);
   if (d->config.online && !d->config.online(d->config.context)) {
     drop_connection(s);
     return failure(s, POCKET_WORKER_FAILED,

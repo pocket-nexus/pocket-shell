@@ -19,6 +19,7 @@ idf_component_register(
         "src/link2_host.c"
         "src/package.c"
         "src/qjs.c"
+        "src/usb_link.c"
         "${shared}/fs.c"
         "${shared}/jscan.c"
         "${shared}/launcher.c"
@@ -32,7 +33,7 @@ idf_component_register(
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "src" "${shared}"
     REQUIRES pocket_runtime pocket_guest_quickjs
-    PRIV_REQUIRES esp-tls esp_event esp_http_client esp_http_server esp_netif esp_partition esp_timer esp_wifi joltwallet__littlefs log lwip mbedtls nvs_flash pocket_http_esp spi_flash vfs
+    PRIV_REQUIRES esp_driver_usb_serial_jtag esp-tls esp_event esp_http_client esp_http_server esp_netif esp_partition esp_timer esp_wifi joltwallet__littlefs log lwip mbedtls nvs_flash pocket_http_esp spi_flash vfs
     REQUIRED_IDF_TARGETS esp32p4
     LDFRAGMENTS "linker.lf"
 )

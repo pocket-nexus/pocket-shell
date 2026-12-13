@@ -179,7 +179,7 @@ describe("the Tab5 on Pocket Link 2", () => {
     expect(exitCode, `${stderr}\n${lines.join("\n")}`).toBe(0);
 
     // Before the setup: no pairing.
-    expect(lines).toContain("start https://companion.pocket/x/status error unavailable: no Mac is paired");
+    expect(lines).toContain("start https://companion.pocket/x/status error unavailable: no computer is paired");
     expect(deviceId).toMatch(/^[0-9a-f]{16}$/);
     // The device read the key file and never wrote it. Hub's name, address
     // and port are the ones the setup wrote, so the link left no .last file.
@@ -230,7 +230,7 @@ describe("the Tab5 on Pocket Link 2", () => {
     // The link closed under an open request, then took none.
     expect(lines).toContain(`end ${slow} -3 unavailable: the Pocket Link closed`);
     expect(lines).toContain("status not linked");
-    expect(lines).toContain("start https://companion.pocket/x/status error unavailable: the paired Mac is not connected");
+    expect(lines).toContain("start https://companion.pocket/x/status error unavailable: the paired computer is not connected");
     hub.stop();
     hub = null;
   }, 60_000);

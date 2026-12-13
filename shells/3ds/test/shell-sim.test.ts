@@ -91,7 +91,7 @@ describe("springboard", () => {
     const bottom = home.texts("auxiliary");
     // Labels span the 80 px cell with tightened letters, so the two longest
     // names fit whole; a longer one still ends in "...".
-    for (const label of ["Hacker News", "Pocket Nexus", "Contacts", "Settings", "Mac"]) expect(bottom).toContain(label);
+    for (const label of ["Hacker News", "Pocket Nexus", "Contacts", "Settings", "Hub"]) expect(bottom).toContain(label);
     // The status bar: the carrier on the left, 01:41 UTC in the linked
     // Mac's zone (UTC+8) on the right, no device name, the centre free.
     expect(bottom).toContain("Pocket");
@@ -372,7 +372,7 @@ describe("arranging icons", () => {
     // Contacts into the dock after Settings and Mac.
     await carry(home, cell(2), [dockCell(2, 3)]);
     expect(top(home, "Contacts")!).toBeGreaterThan(200);
-    expect(left(home, "Mac")!).toBeLessThan(left(home, "Contacts")!);
+    expect(left(home, "Hub")!).toBeLessThan(left(home, "Contacts")!);
     // Settings from the dock into the grid's third cell.
     await carry(home, dockCell(0, 3), [cell(2)]);
     expect(top(home, "Settings")!).toBeLessThan(100);
@@ -404,7 +404,7 @@ describe("arranging icons", () => {
       ],
     });
     await home.run(20);
-    const order = ["Settings", "Camera", "Photos", "Mac"].map((title) => {
+    const order = ["Settings", "Camera", "Photos", "Hub"].map((title) => {
       expect(top(home, title)!).toBeGreaterThan(200);
       return left(home, title)!;
     });
@@ -506,7 +506,7 @@ describe("settings", () => {
     await home.run(24);
     await home.tapText("Time Zone");
     await home.run(24);
-    expect(home.texts("auxiliary")).toContain("From the Mac");
+    expect(home.texts("auxiliary")).toContain("From the computer");
     expect(home.texts("auxiliary")).toContain("UTC+8");
     await closeApp(home);
     expect(home.texts("auxiliary")).toContain("9:41 AM");
@@ -548,10 +548,10 @@ describe("pairing a Mac", () => {
     await home.run(10);
     await openSettings(home);
     expect(home.texts("auxiliary")).toContain("Not Paired");
-    await home.tapText("Mac");
+    await home.tapText("Hub");
     await home.run(24);
-    expect(home.texts("auxiliary").join(" ")).toContain("On your Mac, open Pocket Hub and choose Pair a Console...");
-    await home.tapText("Pair a Mac...");
+    expect(home.texts("auxiliary").join(" ")).toContain("On your computer, open Pocket Hub and choose Pair a Console...");
+    await home.tapText("Pair a Computer...");
     await home.run(24);
     expect(home.camera!.log).toContain("open");
     shot(home, "scanner");
@@ -581,9 +581,9 @@ describe("pairing a Mac", () => {
     const home = await boot({ link: { paired: [], refusePairing: "The pairing window closed" } });
     await home.run(10);
     await openSettings(home);
-    await home.tapText("Mac");
+    await home.tapText("Hub");
     await home.run(24);
-    await home.tapText("Pair a Mac...");
+    await home.tapText("Pair a Computer...");
     await home.run(24);
     home.camera!.show(PAIRING_URI);
     await home.run(40);
@@ -664,7 +664,7 @@ describe("on a console that shows a pairing code", () => {
     const { home, pair, calls } = await bootShowsCode({ link: { paired: [], catalog: CATALOG } });
     await home.run(10);
     await openSettings(home);
-    await home.tapText("Mac");
+    await home.tapText("Hub");
     await home.run(24);
     let page = home.texts("auxiliary");
     expect(page).toContain("Pair a Computer...");
@@ -724,85 +724,85 @@ describe("on a console that shows a pairing code", () => {
     const { home } = await bootShowsCode();
     await home.run(10);
     await openSettings(home);
-    await home.tapText("Mac");
+    await home.tapText("Hub");
     await home.run(24);
     const page = home.texts("auxiliary");
-    for (const label of ["Linked", "Paired Macs", "Evan's MacBook Pro", "Pair Another Computer..."]) expect(page).toContain(label);
+    for (const label of ["Linked", "Paired Computers", "Evan's MacBook Pro", "Pair Another Computer..."]) expect(page).toContain(label);
     expect(page.join(" ")).not.toContain("ftpd");
     const forget = home.locate("Forget")!;
     await home.tap(forget[0] + forget[2] / 2, forget[1] + forget[3] / 2);
     await home.run(4);
-    expect(home.texts("auxiliary").join(" ")).toContain("To link again, pair this console with that Mac again.");
+    expect(home.texts("auxiliary").join(" ")).toContain("To link again, pair this console with that computer again.");
   });
 
-  test("without a pairing the store sends the owner to Settings > Mac", async () => {
+  test("without a pairing the store sends the owner to Settings > Hub", async () => {
     const { home } = await bootShowsCode({ link: { paired: [] } });
     await home.run(10);
-    await home.tapText("Mac");
+    await home.tapText("Hub");
     await home.run(30);
-    expect(home.texts("auxiliary").join(" ")).toContain("Pair a Mac in Settings > Mac to install");
+    expect(home.texts("auxiliary").join(" ")).toContain("Connect over USB or pair a computer in");
   });
 });
 
 describe("on a Pocket Link 2 console", () => {
-  test("Settings > Mac says Pocket Hub sets the console up, and offers no scanner", async () => {
+  test("Settings > Hub says Pocket Hub sets the console up, and offers no scanner", async () => {
     const { home, pairs } = await bootLink2({ link: { paired: [], catalog: CATALOG } });
     await home.run(10);
     await openSettings(home);
     expect(home.texts("auxiliary")).toContain("Not Paired");
-    await home.tapText("Mac");
+    await home.tapText("Hub");
     await home.run(24);
     shot(home, "mac-link2");
     const page = home.texts("auxiliary");
-    expect(page.join(" ")).toContain("Pocket Hub on your Mac sets this console up");
+    expect(page.join(" ")).toContain("Pocket Hub on your computer sets this console up");
     expect(page.join(" ")).toContain("There is no code to scan.");
-    expect(page).not.toContain("Pair a Mac...");
+    expect(page).not.toContain("Pair a Computer...");
     expect(page.join(" ")).not.toContain("Pair a Console");
     expect(home.camera!.log).not.toContain("open");
     expect(pairs).toEqual([]);
   });
 
-  test("the paired Macs stay listed and Forget removes one", async () => {
+  test("the paired computers stay listed and Forget removes one", async () => {
     const { home } = await bootLink2();
     await home.run(10);
     await openSettings(home);
-    await home.tapText("Mac");
+    await home.tapText("Hub");
     await home.run(24);
     const page = home.texts("auxiliary");
-    for (const label of ["Linked", "Paired Macs", "Evan's MacBook Pro", "Forget"]) expect(page).toContain(label);
+    for (const label of ["Linked", "Paired Computers", "Evan's MacBook Pro", "Forget"]) expect(page).toContain(label);
     expect(page.join(" ")).toContain("set this console up from Pocket Hub on it");
-    expect(page).not.toContain("Pair Another Mac...");
+    expect(page).not.toContain("Pair Another Computer...");
     const forget = home.locate("Forget")!;
     await home.tap(forget[0] + forget[2] / 2, forget[1] + forget[3] / 2);
     await home.run(4);
     expect(home.texts("auxiliary")).toContain('Forget "Evan\'s MacBook Pro"?');
-    expect(home.texts("auxiliary").join(" ")).toContain("To link again, set this console up from Pocket Hub on that Mac");
+    expect(home.texts("auxiliary").join(" ")).toContain("To link again, set this console up from Pocket Hub on that computer");
     await home.press(BTN.RIGHT);
     await home.press(BTN.CIRCLE);
     await home.run(10);
     expect(home.link!.log).toContain(`forget ${MAC.id}`);
     const after = home.texts("auxiliary");
     expect(after).toContain("Not Paired");
-    expect(after).not.toContain("Paired Macs");
+    expect(after).not.toContain("Paired Computers");
     expect(after.join(" ")).toContain("There is no code to scan.");
   });
 
   test("without a pairing the store sends the owner to Pocket Hub", async () => {
     const { home } = await bootLink2({ link: { paired: [] } });
     await home.run(10);
-    await home.tapText("Mac");
+    await home.tapText("Hub");
     await home.run(24);
-    expect(home.texts("auxiliary")).toContain("No Mac Paired");
+    expect(home.texts("auxiliary")).toContain("No Computer Paired");
     expect(home.texts("auxiliary").join(" ")).toContain("Set this console up from Pocket Hub");
-    await home.tapText("Mac Settings");
+    await home.tapText("Hub Settings");
     await home.run(24);
-    expect(home.texts("auxiliary")).not.toContain("Pair a Mac...");
+    expect(home.texts("auxiliary")).not.toContain("Pair a Computer...");
   });
 
   test("a linked Hub that lists no catalog: the store asks for nothing and says so", async () => {
     const { home } = await bootLink2({}, ["runtime", "runtime.native", "apps"]);
     await home.run(10);
-    await home.tapText("Mac");
+    await home.tapText("Hub");
     await home.run(24);
     shot(home, "store-unoffered");
     const store = home.texts("auxiliary");
@@ -813,7 +813,7 @@ describe("on a Pocket Link 2 console", () => {
     await home.press(BTN.START);
     await home.run(24);
     await openSettings(home);
-    await home.tapText("Mac");
+    await home.tapText("Hub");
     await home.run(24);
     expect(home.texts("auxiliary").join(" ")).toContain("offers this console no applets and no web requests.");
   });
@@ -830,17 +830,17 @@ describe("on a Pocket Link 2 console", () => {
     features = ["runtime", "apps", "catalog", "install"];
     await home.run(40);
     expect(home.link!.log.some((line) => line.startsWith("catalog"))).toBe(true);
-    await home.tapText("Mac");
+    await home.tapText("Hub");
     await home.run(24);
     for (const label of ["Hacker News", "OPEN", "Weather", "GET"]) expect(home.texts("auxiliary")).toContain(label);
   });
 });
 
-describe("the Mac store", () => {
+describe("the Hub store", () => {
   test("lists the catalog, installs an app, and the app opens from the springboard", async () => {
     const home = await boot();
     await home.run(10);
-    await home.tapText("Mac");
+    await home.tapText("Hub");
     await home.run(24);
     const store = home.texts("auxiliary");
     for (const label of ["Hacker News", "OPEN", "Pocket Nexus", "UPDATE", "Weather", "GET"]) expect(store).toContain(label);
@@ -867,7 +867,7 @@ describe("the Mac store", () => {
   test("a row opens the app's page; its button installs the app", async () => {
     const home = await boot();
     await home.run(10);
-    await home.tapText("Mac");
+    await home.tapText("Hub");
     await home.run(24);
     expect(home.texts("auxiliary")).toContain("3 applets offered by Evan's MacBook Pro");
     await home.tapText("Weather");
@@ -891,15 +891,15 @@ describe("the Mac store", () => {
     expect(home.launches).toEqual(["weather-main"]);
   });
 
-  test("without a paired Mac the store points to Settings > Mac", async () => {
+  test("without a paired computer the store points to Settings > Hub", async () => {
     const home = await boot({ link: { paired: [] } });
     await home.run(10);
-    await home.tapText("Mac");
+    await home.tapText("Hub");
     await home.run(24);
-    expect(home.texts("auxiliary")).toContain("No Mac Paired");
-    await home.tapText("Mac Settings");
+    expect(home.texts("auxiliary")).toContain("No Computer Paired");
+    await home.tapText("Hub Settings");
     await home.run(24);
-    expect(home.texts("auxiliary")).toContain("Pair a Mac...");
+    expect(home.texts("auxiliary")).toContain("Pair a Computer...");
   });
 });
 
@@ -943,7 +943,7 @@ describe("on the Tab5's 592x360 surface", () => {
     await home.run(30);
     tab5Shot(home, "shell-springboard");
     const bottom = home.texts("auxiliary");
-    for (const label of ["Hacker News", "YouTube", "Discord", "Weather", "Podcasts", "Maps", "Home Assistant", "GitHub", "Notes", "Settings", "Mac", "Camera", "Photos", "9:41 AM"]) expect(bottom).toContain(label);
+    for (const label of ["Hacker News", "YouTube", "Discord", "Weather", "Podcasts", "Maps", "Home Assistant", "GitHub", "Notes", "Settings", "Hub", "Camera", "Photos", "9:41 AM"]) expect(bottom).toContain(label);
     // Six columns: the sixth applet shares the first row; the dock sits at
     // the bottom of the surface, the clock at its right edge.
     expect(home.locate("Discord")![1]).toBeLessThan(100);
@@ -1049,10 +1049,10 @@ describe("on the Tab5's 592x360 surface", () => {
     expect(home.wifi!.log.some((line) => line.startsWith("forget "))).toBe(true);
   });
 
-  test("the Mac store and the pairing scanner fill the surface", async () => {
+  test("the Hub store and the pairing scanner fill the surface", async () => {
     const home = await tall();
     await home.run(10);
-    await home.tapText("Mac");
+    await home.tapText("Hub");
     await home.run(24);
     tab5Shot(home, "shell-store");
     await home.tapText("Weather");
@@ -1061,25 +1061,25 @@ describe("on the Tab5's 592x360 surface", () => {
     const unpaired = await tall({ link: { paired: [], catalog: CATALOG } });
     await unpaired.run(10);
     await openSettings(unpaired);
-    await unpaired.tapText("Mac");
+    await unpaired.tapText("Hub");
     await unpaired.run(24);
     tab5Shot(unpaired, "shell-mac");
-    await unpaired.tapText("Pair a Mac...");
+    await unpaired.tapText("Pair a Computer...");
     await unpaired.run(24);
     tab5Shot(unpaired, "shell-scanner");
   });
 
-  test("while it looks for the Mac, the store's Mac Settings button sits in the middle and opens the Mac page", async () => {
+  test("while it looks for the computer, the store's Hub Settings button sits in the middle and opens the Hub page", async () => {
     const searching = await tall({ link: { paired: [MAC], linked: null, catalog: CATALOG } });
     await searching.run(10);
-    await searching.tapText("Mac");
+    await searching.tapText("Hub");
     await searching.run(24);
-    expect(searching.texts("auxiliary")).toContain("Looking for Your Mac");
-    const [x, , w] = searching.locate("Mac Settings")!;
+    expect(searching.texts("auxiliary")).toContain("Looking for a Computer");
+    const [x, , w] = searching.locate("Hub Settings")!;
     expect(Math.abs(x + w / 2 - TAB5[0] / 2)).toBeLessThanOrEqual(2);
     tab5Shot(searching, "shell-store-searching");
-    await searching.tapText("Mac Settings");
+    await searching.tapText("Hub Settings");
     await searching.run(24);
-    expect(searching.texts("auxiliary")).toContain("Pair Another Mac...");
+    expect(searching.texts("auxiliary")).toContain("Pair Another Computer...");
   });
 });

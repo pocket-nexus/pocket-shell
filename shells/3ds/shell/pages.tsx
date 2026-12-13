@@ -88,7 +88,7 @@ function rootPage(env: PageEnv, stack: NavStack, layer: LayerContext): PageSpec 
       {
         cells: [
           { id: "settings.wifi", label: "Wi-Fi", value: wifiSummary(sys), leading: iconAt(ICONS.wifi.art), accessory: "chevron", run: () => stack.push("wifi") },
-          { id: "settings.mac", label: sys.tethered ? "Companion" : "Mac", value: linkSummary(sys), leading: iconAt(ICONS.mac.art), accessory: "chevron", run: () => stack.push("mac") },
+          { id: "settings.mac", label: sys.tethered ? "Companion" : "Hub", value: linkSummary(sys), leading: iconAt(ICONS.mac.art), accessory: "chevron", run: () => stack.push("mac") },
         ],
       },
       {
@@ -269,9 +269,9 @@ export function wifiJoinPage(env: PageEnv, ssid: string, stack: NavStack, layer:
 
 /** On a link without pairing by code: how this console gets paired. */
 const SET_UP_FROM_HUB =
-  "Pocket Hub on your Mac sets this console up: it writes the pairing onto the SD card through ftpd when it installs Pocket Shell. There is no code to scan.";
+  "Pocket Hub on your computer sets this console up: it writes the pairing onto the SD card through ftpd when it installs Pocket Shell. There is no code to scan.";
 const ANOTHER_MAC =
-  "To add another Mac, set this console up from Pocket Hub on it, with ftpd running here or the SD card in the Mac's reader.";
+  "To add another computer, set this console up from Pocket Hub on it, with ftpd running here or the SD card in the computer's reader.";
 
 /** On a console that pairs by a code it shows (docs/POCKET-LINK.md
  *  §3.11): the sections of the Mac page for the code. The console lists the
@@ -315,16 +315,16 @@ function pairCodeSections(sys: ShellSystem, link: LinkStatus): Section[] {
 /** What the linked Mac serves this console, for the Mac page. */
 function offersText(link: LinkStatus): string {
   const offers = linkOffers(link);
-  if (offers.catalog && offers.web) return "Applets and web requests come through this Mac.";
-  if (offers.catalog) return "Applets come from this Mac; it carries no web requests.";
-  if (offers.web) return "Web requests go through this Mac; it offers no applets.";
-  return "Pocket Hub on this Mac offers this console no applets and no web requests.";
+  if (offers.catalog && offers.web) return "Applets and web requests come through this computer.";
+  if (offers.catalog) return "Applets come from this computer; it carries no web requests.";
+  if (offers.web) return "Web requests go through this computer; it offers no applets.";
+  return "Pocket Hub on this computer offers this console no applets and no web requests.";
 }
 
 function macPage(env: PageEnv, stack: NavStack, layer: LayerContext): PageSpec {
   const { sys } = env;
   return {
-    title: () => (sys.tethered ? "Companion" : "Mac"),
+    title: () => (sys.tethered ? "Companion" : "Hub"),
     content: table(env, layer, () => {
       if (!sys.hasLink) {
         return [{ cells: [{ id: "mac.none", label: "Pocket Link", value: "Unavailable", tone: "muted" }], footer: "This console's runtime has no Pocket Link." }];
@@ -361,9 +361,9 @@ function macPage(env: PageEnv, stack: NavStack, layer: LayerContext): PageSpec {
         link.state === LINK_STATE.linked && companion
           ? `Linked to ${companion.name}${companion.address ? ` at ${companion.address}` : ""}. ${offersText(link)}`
           : link.state === LINK_STATE.searching
-            ? "Looking for a paired Mac on this network. Open Pocket Hub on the Mac."
+            ? "Looking for a paired computer over USB or this network. Open Pocket Hub on the computer."
             : byCode || showsCode
-              ? "Pair a Mac to install applets from it and to reach the web through it."
+              ? "Connect over USB or pair a computer to install applets and reach the web through it."
               : SET_UP_FROM_HUB;
       const sections: Section[] = [
         {
@@ -378,7 +378,7 @@ function macPage(env: PageEnv, stack: NavStack, layer: LayerContext): PageSpec {
       ];
       if (link.paired.length) {
         sections.push({
-          header: "Paired Macs",
+          header: "Paired Computers",
           cells: link.paired.map((mac) => ({
             id: `mac.paired.${mac.id}`,
             label: mac.name,
@@ -394,8 +394,8 @@ function macPage(env: PageEnv, stack: NavStack, layer: LayerContext): PageSpec {
                 byCode
                   ? "This console will need to scan its code again to link."
                   : showsCode
-                    ? "To link again, pair this console with that Mac again."
-                    : "To link again, set this console up from Pocket Hub on that Mac, with ftpd running here.",
+                    ? "To link again, pair this console with that computer again."
+                    : "To link again, set this console up from Pocket Hub on that computer, with ftpd running here.",
                 "Forget",
                 () => sys.forget(mac.id),
               ),
@@ -407,8 +407,8 @@ function macPage(env: PageEnv, stack: NavStack, layer: LayerContext): PageSpec {
       if (showsCode) sections.push(...pairCodeSections(sys, link));
       if (byCode) {
         sections.push({
-          cells: [{ id: "mac.pair", label: link.paired.length ? "Pair Another Mac..." : "Pair a Mac...", tone: "action", run: () => stack.push("scan") }],
-          footer: "On your Mac, open Pocket Hub and choose Pair a Console... to show a code. Then hold the outer camera up to it.",
+          cells: [{ id: "mac.pair", label: link.paired.length ? "Pair Another Computer..." : "Pair a Computer...", tone: "action", run: () => stack.push("scan") }],
+          footer: "On your computer, open Pocket Hub and choose Pair a Console... to show a code. Then hold the outer camera up to it.",
         });
       }
       return sections;
@@ -425,7 +425,7 @@ function appsPage(env: PageEnv, _stack: NavStack, layer: LayerContext): PageSpec
     content: table(env, layer, () => {
       const apps = sys.table().apps;
       if (apps.length === 0) {
-        return [{ cells: [{ id: "apps.none", label: "No Applets Installed", tone: "muted" }], footer: "Install applets from a paired Mac with the Mac icon on the Home screen." }];
+        return [{ cells: [{ id: "apps.none", label: "No Applets Installed", tone: "muted" }], footer: "Install applets from a paired computer with the Hub icon on the Home screen." }];
       }
       const total = apps.reduce((sum, app) => sum + app.bytes, 0);
       return [
@@ -497,7 +497,7 @@ function aboutPage(env: PageEnv, _stack: NavStack, layer: LayerContext): PageSpe
           cells: [
             { id: "about.wifi", label: "Wi-Fi", value: wifiSummary(sys) },
             { id: "about.ip", label: "IP Address", value: wifi?.address || device.address || "None" },
-            { id: "about.mac", label: sys.tethered ? "Companion" : "Mac", value: linkSummary(sys) },
+            { id: "about.mac", label: sys.tethered ? "Companion" : "Hub", value: linkSummary(sys) },
           ],
         },
         {
@@ -516,8 +516,8 @@ function timezonePage(env: PageEnv, _stack: NavStack, layer: LayerContext): Page
   const { sys } = env;
   const content = table(env, layer, () => sys.macClock() ? [
       {
-        cells: [{ id: `tz.${sys.offset()}`, label: offsetText(sys.offset()), value: "From the Mac", accessory: "check" as const, on: true }],
-        footer: "Pocket Shell shows the paired Mac's time and time zone. The console's own clock is not used.",
+        cells: [{ id: `tz.${sys.offset()}`, label: offsetText(sys.offset()), value: "From the computer", accessory: "check" as const, on: true }],
+        footer: "Pocket Shell shows the paired computer's time and time zone. The console's own clock is not used.",
       },
     ] : [
       {
@@ -530,7 +530,7 @@ function timezonePage(env: PageEnv, _stack: NavStack, layer: LayerContext): Page
           on: sys.offset() === zone.offset,
           run: () => sys.setOffset(zone.offset),
         })),
-        footer: "No Mac has linked since the console started, so Pocket Shell shows the console's clock. Pair a Mac to take its time.",
+        footer: "No computer has linked since the console started, so Pocket Shell shows the console's clock. Connect or pair a computer to take its time.",
       },
     ]);
   // Open on the zone in use.

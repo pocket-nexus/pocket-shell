@@ -334,19 +334,32 @@ A worker reaches the paired Hub's services at
 `LINK_SERVICES_HOST` in `runtime/spec/link.ts`) through its `http` node.
 `pocketjs_system_companion` is the `pocket_http_esp` transport for that host:
 `companion.c` sends the request over the Pocket Link as a `net.http` request
-(§6.5) with devices/services `link2_http.c`. The request names the
+(§6.5) with devices/services `link2_http.c`. While Wi-Fi has no address or the
+USB-C cable carrier (`usb_link.c`) is attached and the paired Hub offers
+`net.http`, `pocket_http_esp` routes all HTTP and HTTPS requests through the
+same companion transport. The request names the
 running app, taken from the launcher and not from the guest, and the Hub
 answers it for the services that app declares while it serves that origin
 (§11 leaves open when a Hub stops). The request task makes each call on the
 system task (`system_run`), where the link runs. Every other host goes out
-over the radio as before.
+over the radio while Wi-Fi is online and the USB-C carrier is detached.
 
 | When | The request fails with |
 | --- | --- |
-| no Hub is paired | `unavailable: no Mac is paired` |
-| the paired Hub is not linked | `unavailable: the paired Mac is not connected` |
-| `net.http` is not in use: the Hub does not list it, or the connection's payload limit is under 12,288 bytes | `unavailable: the paired Mac offers no companion services` |
+| no Hub is paired | `unavailable: no computer is paired` |
+| the paired Hub is not linked | `unavailable: the paired computer is not connected` |
+| `net.http` is not in use: the Hub does not list it, or the connection's payload limit is under 12,288 bytes | `unavailable: the paired computer offers no companion services` |
 | the link closes during the request | `unavailable: the Pocket Link closed`, status `unknown` |
+
+## Pocket Link over USB-C
+
+`usb_link.c` carries Pocket Link 2 over the ESP32-P4 USB Serial/JTAG CDC-ACM
+line (`303a:1001`, `CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y`,
+`CONFIG_ESP_CONSOLE_SECONDARY_NONE=y`) using the `F5 50` framed packet format
+specified in `docs/POCKET-LINK.md`. It binds a loopback TCP listener on
+`127.0.0.1:8628`, injects received 64-byte beacons to `127.0.0.1:8627`, writes
+`companions/<hub id>.txt` on `PKT_PAIR` and reloads `link2`, and holds
+`link_host_net_ready()` true while a Hub answers on the cable.
 
 The link client holds two requests (`LINK_HTTP_SLOTS`), each with a 1 KiB
 headers record, a 1 KiB request body and an 8 KiB receive window that is the

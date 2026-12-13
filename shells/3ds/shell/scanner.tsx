@@ -46,24 +46,24 @@ export function pairingName(uri: string): string {
     const at = part.indexOf("=");
     if (at > 0 && part.slice(0, at) === "n") {
       try {
-        return toAscii(decodeURIComponent(part.slice(at + 1).replace(/\+/g, " "))) || "Mac";
+        return toAscii(decodeURIComponent(part.slice(at + 1).replace(/\+/g, " "))) || "Computer";
       } catch {
-        return "Mac";
+        return "Computer";
       }
     }
   }
-  return "Mac";
+  return "Computer";
 }
 
 /** The camera image's size in its 512x256 preview texture. */
 const IMAGE_W = 320;
 const IMAGE_H = 240;
 
-/** Pair a Mac (Settings), or install an app from a code (the store). */
+/** Pair a computer (Settings), or install an app from a code (the store). */
 export type ScanPurpose = "pair" | "install";
 
 const IDLE_HINT: Record<ScanPurpose, string> = {
-  pair: "Point the camera at the code on your Mac",
+  pair: "Point the camera at the code on your computer",
   install: "Point the camera at an install code",
 };
 
@@ -140,7 +140,7 @@ export function scannerPage(
         // Back to the Mac page, unless the user already left the scanner.
         after(1.2, () => !disposed && stack.top()?.page.startsWith("scan") && stack.pop());
       } else if (pairing === LINK_PAIRING.failed) {
-        setScan({ t: "failed", name: state.name, message: sys.link().error || "The Mac refused the pairing." });
+        setScan({ t: "failed", name: state.name, message: sys.link().error || "The computer refused the pairing." });
       }
     }
   });
@@ -162,7 +162,7 @@ export function scannerPage(
   };
 
   return {
-    title: () => (purpose === "pair" ? "Pair a Mac" : "Scan a Code"),
+    title: () => (purpose === "pair" ? "Pair a Computer" : "Scan a Code"),
     backLabel: "Scan",
     tint: "black",
     bare: true,
@@ -213,7 +213,7 @@ export function scannerPage(
           <Text class="absolute text-sm text-white font-bold text-center" style={{ insetL: previewX + 12, insetT: pillY + 5, width: SCREEN_W - 2 * previewX - 24 }}>{pill()}</Text>
           <Show when={TALL}>
             <Text class="absolute left-[20] text-xs text-[#ffffff90] text-center" style={{ insetT: pillY + 44, width: SCREEN_W - 40 }}>
-              {purpose === "pair" ? "On your Mac, open Pocket Hub\nand choose Pair a Console..." : "A web page that offers an app\nshows its install code."}
+              {purpose === "pair" ? "On your computer, open Pocket Hub\nand choose Pair a Console..." : "A web page that offers an app\nshows its install code."}
             </Text>
           </Show>
         </Show>

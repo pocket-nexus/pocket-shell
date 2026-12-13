@@ -30,5 +30,7 @@ uint32_t companion_start(const uint8_t *descriptor, size_t length, char *error,
  * while none waits. An END that is not POCKET_WORKER_OK carries
  * "code: message". */
 bool companion_take(uint32_t id, pocket_http_esp_fact *fact);
+/* True when a paired Hub is linked and net.http is in use on the link. */
+bool companion_available(void);
 /* Cancel a request that has not ended and release its id. */
 void companion_close(uint32_t id);

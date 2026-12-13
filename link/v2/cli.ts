@@ -34,6 +34,7 @@ import { FolderOffer, packageFooter } from "./offer.ts";
 import { type Json, LinkError } from "./peer.ts";
 import { isLinkId, isPairCode } from "./protocol.ts";
 import { LinkStore, linkHome } from "./store.ts";
+import { UsbLinkWatcher } from "./usb-serial.ts";
 
 export const EXIT = { ok: 0, failed: 1, usage: 2, noDevice: 3, setup: 4 } as const;
 
@@ -58,8 +59,10 @@ const USAGE = `Pocket Link 2 reference Hub
 
   serve [--apps <dir>]… [--daemon <applet id>=<module.ts>]… [--allow-private] [--no-http]
         [--resolve <host>=<address>:<port>]… [--panel [--panel-port 8130]]
+        [--usb <auto | port>]…
                                         stay linked: the catalog of the folders, net.http,
                                         applet channels to the named daemon modules, log lines;
+                                        --usb bridges Tab5 USB-C Serial/JTAG ports without Wi-Fi;
                                         --resolve sends an applet's requests for <host> to a
                                         server of this computer's choosing, as curl's does;
                                         --panel serves the Pocket DevTools panel and carries
@@ -83,7 +86,7 @@ exit codes: 0 done, 1 an error answer, 2 usage, 3 no device linked, 4 setup not 
 // Arguments
 // ---------------------------------------------------------------------------
 
-const VALUE_FLAGS = new Set(["--home", "--name", "--port", "--unicast", "--address", "--link-dir", "--device", "--wait", "--host", "--ftp-port", "--card", "--out", "--seconds", "--apps", "--daemon", "--panel-port", "--resolve", "--code"]);
+const VALUE_FLAGS = new Set(["--home", "--name", "--port", "--unicast", "--address", "--link-dir", "--device", "--wait", "--host", "--ftp-port", "--card", "--out", "--seconds", "--apps", "--daemon", "--panel-port", "--resolve", "--code", "--usb"]);
 const BOOLEAN_FLAGS = new Set(["--json", "--follow", "--no-launch", "--allow-private", "--no-http", "--panel", "--help", "--no-broadcast"]);
 
 export class UsageError extends Error {}
@@ -899,6 +902,18 @@ async function serve(args: Parsed, io: Io, signal: AbortSignal): Promise<number>
   }
 
   await goOnline(session);
+  const usbTargets = args.values.get("--usb") ?? [];
+  let usbWatcher: UsbLinkWatcher | null = null;
+  if (usbTargets.length > 0) {
+    usbWatcher = new UsbLinkWatcher({
+      targets: usbTargets,
+      store: session.store,
+      hubName: session.store.name,
+      hubPort: session.hub.port,
+      log,
+    });
+    usbWatcher.start();
+  }
   let server: Server | null = null;
   try {
     await new Promise<void>((done, fail) => {
@@ -908,6 +923,7 @@ async function serve(args: Parsed, io: Io, signal: AbortSignal): Promise<number>
     });
   } catch (error) {
     clearInterval(refusalTimer);
+    usbWatcher?.stop();
     offer?.close();
     panel?.stop();
     await closeSession(session);
@@ -915,6 +931,7 @@ async function serve(args: Parsed, io: Io, signal: AbortSignal): Promise<number>
     return EXIT.failed;
   }
   log(`Hub ${session.store.id} "${session.store.name}" on port ${session.hub.port}; features ${features.join(" ")}`);
+  if (usbTargets.length > 0) log(`usb: watching ${usbTargets.join(", ")}`);
   if (offer !== null) log(`catalog: ${offer.offer().length} rows from ${appDirs.join(", ")}`);
   for (const app of daemons.keys()) log(`daemon: ${app}`);
   const paired = session.store.describe().filter((record) => record.paired);
@@ -922,6 +939,7 @@ async function serve(args: Parsed, io: Io, signal: AbortSignal): Promise<number>
 
   await new Promise<void>((done) => (signal.aborted ? done() : signal.addEventListener("abort", () => done(), { once: true })));
   clearInterval(refusalTimer);
+  usbWatcher?.stop();
   offer?.close();
   panel?.stop();
   (server as Server | null)?.close();

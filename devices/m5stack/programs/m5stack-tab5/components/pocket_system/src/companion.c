@@ -16,6 +16,8 @@ static bool available(void) {
          link2_limit(link) >= LINK2_HTTP_MIN_PAYLOAD;
 }
 
+bool companion_available(void) { return available(); }
+
 /* Why the link takes no request now, from the link's state. */
 static void unavailable(char *error, size_t capacity) {
   const char *status = link2_guest_status_json();
@@ -23,12 +25,13 @@ static void unavailable(char *error, size_t capacity) {
   json_find_string(json_span(status, strlen(status)), "state", state,
                    sizeof state);
   if (strcmp(state, "unpaired") == 0)
-    snprintf(error, capacity, "unavailable: no Mac is paired");
+    snprintf(error, capacity, "unavailable: no computer is paired");
   else if (strcmp(state, "linked") == 0)
     snprintf(error, capacity,
-             "unavailable: the paired Mac offers no companion services");
+             "unavailable: the paired computer offers no companion services");
   else
-    snprintf(error, capacity, "unavailable: the paired Mac is not connected");
+    snprintf(error, capacity,
+             "unavailable: the paired computer is not connected");
 }
 
 uint32_t companion_start(const uint8_t *descriptor, size_t length, char *error,
@@ -65,10 +68,11 @@ bool companion_take(uint32_t id, pocket_http_esp_fact *fact) {
   if (next.kind == POCKET_WORKER_END && next.status != POCKET_WORKER_OK) {
     /* The link client keeps no reason: a closed link fails every open
      * request, and an error reply or a malformed answer ends one. */
-    const char *reason = !available() ? "unavailable: the Pocket Link closed"
-                         : next.status == POCKET_WORKER_FAILED
-                             ? "protocol: the Mac's answer was malformed"
-                             : "other: the Mac could not complete the request";
+    const char *reason =
+        !available() ? "unavailable: the Pocket Link closed"
+        : next.status == POCKET_WORKER_FAILED
+            ? "protocol: the computer's answer was malformed"
+            : "other: the computer could not complete the request";
     const int n =
         snprintf((char *)fact->bytes, sizeof fact->bytes, "%s", reason);
     fact->length = n > 0 ? (size_t)n : 0;
