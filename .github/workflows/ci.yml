@@ -49,9 +49,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: ${{ steps.rust-pin.outputs.version }}
-      # camera-photo.test.ts links the computer's libjpeg.
+      # camera-photo.test.ts links the computer's libjpeg, and the CardputerZero
+      # program's tests its EGL, GLES 2 and GBM.
       - name: Install native test dependencies
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libjpeg-turbo8-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libjpeg-turbo8-dev pkg-config libegl-dev libgles-dev libgbm-dev
       - run: bun run setup
       - run: bun run check:devices
 
