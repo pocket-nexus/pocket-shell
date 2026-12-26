@@ -18,14 +18,13 @@
 #include "photos_image.h"
 #include "photos_jpeg.h"
 #include "pocket_core.h"
+#include "pocket_spec.h"
 
 /* runtime/spec/camera.ts */
 #define PHOTO_KIND_THUMB 0
 #define PHOTO_KIND_FULL 1
 #define PHOTO_PENDING (-2)
 #define PHOTO_MAX_QUEUE 24
-/* PocketJS contracts/spec/spec.ts PSM.PSM_5650: red in the low five bits. */
-#define PSM_5650 0u
 
 #define DCIM "sdmc:/DCIM"
 /* The folder and file names this module gives its own photos (DCF). */
@@ -59,7 +58,7 @@ typedef struct {
   int32_t id;
   char name[NAME_CAPACITY];
   int32_t kind;
-  uint16_t *pixels; /* LOAD: texture-sized PSM_5650 */
+  uint16_t *pixels; /* LOAD: texture-sized BGR565 */
   uint32_t texture_width, texture_height;
   uint32_t ms;
   char error[96];
@@ -495,7 +494,7 @@ void photos_present(void) {
       int32_t handle = -1;
       if (handle_count < MAX_HANDLES) {
         size_t bytes = (size_t)result->texture_width * result->texture_height * 2u;
-        handle = ui_upload_texture((const uint8_t *)result->pixels, bytes, result->texture_width, result->texture_height, PSM_5650);
+        handle = ui_upload_texture((const uint8_t *)result->pixels, bytes, result->texture_width, result->texture_height, POCKET_TEX_FORMAT_BGR565);
       }
       free(result->pixels);
       result->pixels = NULL;

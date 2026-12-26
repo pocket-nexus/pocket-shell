@@ -27,7 +27,7 @@ import {
 } from "../spec/camera.ts";
 import type { CameraOps, PhotoOps } from "../src/camera.ts";
 
-const PSM_8888 = 3; // PocketJS contracts/spec/spec.ts PSM.PSM_8888, literal: this module stays host-side
+const TEX_FORMAT_RGBA8 = 0; // PocketJS contracts/spec/spec.ts TEX_FORMAT.RGBA8, literal: this module stays host-side
 
 export interface SimCameraHost {
   readonly ns: CameraOps & PhotoOps;
@@ -157,12 +157,12 @@ export function createSimCameraHost(options: SimCameraOptions = {}): SimCameraHo
   let job = 0;
   const live = new Set<number>();
   type SimUi = {
-    uploadTexture?: (b: Uint8Array, w: number, h: number, psm: number) => number;
+    uploadTexture?: (b: Uint8Array, w: number, h: number, format: number) => number;
     freeTexture?: (handle: number) => void;
   };
   const ui = () => (globalThis as { ui?: SimUi }).ui;
   const upload = (flagsNow: number) =>
-    ui()?.uploadTexture?.(flagsNow & CAMERA_OPEN.inner ? simInnerFrame() : simCameraFrame(), CAMERA_TEXTURE_WIDTH, CAMERA_TEXTURE_HEIGHT, PSM_8888) ?? -1;
+    ui()?.uploadTexture?.(flagsNow & CAMERA_OPEN.inner ? simInnerFrame() : simCameraFrame(), CAMERA_TEXTURE_WIDTH, CAMERA_TEXTURE_HEIGHT, TEX_FORMAT_RGBA8) ?? -1;
 
   const ns: CameraOps & PhotoOps = {
     open(requested?: number) {
@@ -217,7 +217,7 @@ export function createSimCameraHost(options: SimCameraOptions = {}): SimCameraHo
       const [w, h, tw, th] = thumb
         ? [PHOTO_THUMB_SIZE, PHOTO_THUMB_SIZE, PHOTO_THUMB_TEXTURE, PHOTO_THUMB_TEXTURE]
         : [CAMERA_WIDTH, CAMERA_HEIGHT, CAMERA_TEXTURE_WIDTH, CAMERA_TEXTURE_HEIGHT];
-      const texture = ui()?.uploadTexture?.(simPhotoPixels(name, w, h, tw, th), tw, th, PSM_8888) ?? -1;
+      const texture = ui()?.uploadTexture?.(simPhotoPixels(name, w, h, tw, th), tw, th, TEX_FORMAT_RGBA8) ?? -1;
       if (texture < 0) return -1;
       live.add(texture);
       pending.push({ t: "loaded", name, kind, handle: texture, ms: 0 });

@@ -166,9 +166,9 @@ static pocket_op_arg bytes(const uint8_t *data, size_t length) {
                          .byte_length = length};
 }
 int32_t ui_upload_texture(const uint8_t *data, size_t length, uint32_t w,
-                          uint32_t h, uint32_t psm) {
+                          uint32_t h, uint32_t format) {
   pocket_op_arg args[] = {bytes(data, length), integer(w), integer(h),
-                          integer(psm)};
+                          integer(format)};
   pocket_result result = {.struct_size = sizeof result};
   return active && !pocket_runtime_op(active, POCKET_3DS_OP_uploadTexture, args,
                                       sizeof args, &result)

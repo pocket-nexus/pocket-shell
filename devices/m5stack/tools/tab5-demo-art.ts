@@ -1,7 +1,7 @@
 // Converts the M5Tab5-UserDemo factory images (LVGL C arrays, RGB565 or
 // RGB565A8, made for 1280x720) into apps/tab5-demo/art: halved with a 2x2
 // box filter for the 640x360 surface, then padded to power-of-two sides with
-// opaque black (pak images are power-of-two, at most 512; PSM_5650 entries
+// opaque black (pak images are power-of-two, at most 512; BGR565 entries
 // refuse alpha). The launcher picture is cut into four tiles.
 //   bun tools/tab5-demo-art.ts <M5Tab5-UserDemo checkout>
 import { readFileSync, writeFileSync } from "node:fs";

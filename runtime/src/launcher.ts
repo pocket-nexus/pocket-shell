@@ -57,7 +57,7 @@ export function closeApp(output: string): boolean {
   return (getOps().appClose?.(output) ?? 0) !== 0;
 }
 
-/** Texture handle of the summon's frozen frame (256×128 PSM_8888), -1 when
+/** Texture handle of the summon's frozen frame (256×128 RGBA8), -1 when
  *  none was captured. Bind it under a name with the renderer's
  *  registerTexture(key, handle) and reference it as <Image src={key}>. */
 export function frozenShot(): number {

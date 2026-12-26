@@ -926,7 +926,7 @@ the host updates them before the tick and teardown runs after terminal completio
 - There is **no fragment shader**: one TEV stage modulates the sampled texel by
   the vertex colour, and untextured ops bind an 8x8 white texture so that
   single stage covers every op. There is also **no paletted format**, so
-  `PSM_T8` is expanded at upload.
+  `INDEXED8` is expanded at upload.
 
 ## Capture and the Azahar loop
 

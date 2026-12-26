@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Cargo for the PocketJS archive the Tab5 firmware links. PocketJS compiles the
+# archive at opt-level 3 with 16 codegen units and has no setting for either.
+# Its software rasterizer (pocket-raster) has one copy of each triangle loop
+# per target and texture format; at those settings the firmware is larger than
+# the 8 MiB factory partition. Level 2 with one unit makes it 109 KiB smaller.
+exec cargo \
+  --config 'profile.release.package.pocket-raster.opt-level=2' \
+  --config 'profile.release.package.pocket-raster.codegen-units=1' \
+  "$@"

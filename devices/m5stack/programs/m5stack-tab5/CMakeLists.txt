@@ -15,6 +15,10 @@ list(APPEND EXTRA_COMPONENT_DIRS
 if(NOT DEFINED POCKETJS_RUST_FROM_SOURCE)
     set(POCKETJS_RUST_FROM_SOURCE ON CACHE BOOL "")
 endif()
+# tools/cargo compiles the software rasterizer smaller, so the firmware fits the
+# factory partition. PocketJS looks for rustc beside cargo unless it is set.
+set(POCKETJS_CARGO "${m5_root}/tools/cargo" CACHE FILEPATH "Cargo for the PocketJS archive (tools/cargo)")
+find_program(POCKETJS_RUSTC rustc REQUIRED)
 
 # Pocket Shell's CLI: pocket_shell_compile_app (pocket_system) runs its
 # `compile`, and PocketJS's pocketjs_profile_header its `host export`, which

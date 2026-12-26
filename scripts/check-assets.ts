@@ -59,7 +59,7 @@ const namedPictures = (prefix: string, directory: (source: string) => string): v
   }
 };
 // A Tab5 app's images.json holds options for some pictures only (tab5-demo
-// stores its sixteen opaque ones as PSM_5650).
+// stores its sixteen opaque ones as BGR565).
 namedPictures(M5STACK_APPS, (source) => source.split("/").slice(0, 4).join("/"));
 // The kit (ui/) and its pictures are this repository's: the launcher here
 // and the applets of pocket-nexus/applets draw with them. ui/images.json

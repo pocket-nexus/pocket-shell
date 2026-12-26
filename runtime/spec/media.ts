@@ -17,7 +17,7 @@ export const MEDIA_PACKET = Object.freeze({ video: 1, audio: 2, end: 3, error: 4
  * one (link/media-stream.ts `createPal8Encoder` has the layout and the
  * encoder, devices/psp/program/src/media_wire.rs a decoder). The picture sits at the texture's top-left corner. `rgb565` is
  * the whole 512 x 256 plane a packet: u16 width, u16 height, u32 zero, then
- * the pixels row by row in the core's PSM_5650 layout (u16 LE, red in the low
+ * the pixels row by row in the core's BGR565 layout (u16 LE, red in the low
  * five bits, blue in the high five), for a host that uploads a texture a
  * frame (`MediaStatus.rgb565`). */
 export const MEDIA_CODEC = Object.freeze({ h264: 1, pal8: 2, rgb565: 3 });
