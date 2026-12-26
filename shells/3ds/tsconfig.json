@@ -51,6 +51,9 @@
       "@pocket-shell/runtime/agent": [
         "../../runtime/src/agent.ts"
       ],
+      "@pocket-shell/runtime/clock": [
+        "../../runtime/src/clock.ts"
+      ],
       "@pocket-shell/runtime/wifi": [
         "../../runtime/src/wifi.ts"
       ],

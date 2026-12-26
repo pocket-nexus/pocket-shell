@@ -11,6 +11,7 @@
     "./launcher": "./src/launcher.ts",
     "./system": "./src/system.ts",
     "./agent": "./src/agent.ts",
+    "./clock": "./src/clock.ts",
     "./wifi": "./src/wifi.ts",
     "./device": "./src/device.ts",
     "./camera": "./src/camera.ts",

@@ -1,0 +1,37 @@
+{
+  "format": "pocket-host/2",
+  "id": "cardputer-zero",
+  "platform": "linux",
+  "form": "takeover",
+  "cadences": [60],
+  "display": {
+    "logicalViewports": [[400, 240]],
+    "presentations": ["native"],
+    "rasterDensity": 2,
+    "animation": "composited",
+    "auxiliary": {
+      "logicalViewports": [[360, 640]],
+      "presentations": ["native"],
+      "rasterDensity": 2
+    }
+  },
+  "panel": {
+    "primary": [800, 480],
+    "auxiliary": [720, 1280]
+  },
+  "capabilities": [
+    "input.buttons",
+    "input.touch.auxiliary",
+    "display.auxiliary",
+    "text.glyphs.baked",
+    "system.wifi",
+    "data.fs",
+    "runtime.worker",
+    "net.http"
+  ],
+  "worker": {
+    "nodes": { "http": 1 },
+    "channels": { "recordBytes": 16384, "capacity": 64 },
+    "http": { "responseBytes": 1048576 }
+  }
+}

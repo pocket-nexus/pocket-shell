@@ -514,7 +514,12 @@ function aboutPage(env: PageEnv, _stack: NavStack, layer: LayerContext): PageSpe
 
 function timezonePage(env: PageEnv, _stack: NavStack, layer: LayerContext): PageSpec {
   const { sys } = env;
-  const content = table(env, layer, () => sys.macClock() ? [
+  const content = table(env, layer, () => sys.hostClock() ? [
+      {
+        cells: [{ id: `tz.${sys.offset()}`, label: offsetText(sys.offset()), value: "From this device", accessory: "check" as const, on: true }],
+        footer: "Pocket Shell shows this device's time and the time zone its system is set to.",
+      },
+    ] : sys.macClock() ? [
       {
         cells: [{ id: `tz.${sys.offset()}`, label: offsetText(sys.offset()), value: "From the computer", accessory: "check" as const, on: true }],
         footer: "Pocket Shell shows the paired computer's time and time zone. The console's own clock is not used.",

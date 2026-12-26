@@ -38,6 +38,7 @@ import {
   wifiStatus,
   type WifiStatus,
 } from "@pocket-shell/runtime/wifi";
+import { hostOffsetMinutes } from "@pocket-shell/runtime/clock";
 import { DEFAULT_OFFSET } from "./clock.ts";
 import { toAscii } from "../../../ui/text.ts";
 
@@ -336,11 +337,13 @@ function readLink(): LinkStatus {
   };
 }
 
-/** The Mac's clock as a whole-second skew from Date.now(), and its offset. */
-function readClock(): { skew: number; offset: number } | null {
+/** The Mac's clock as a whole-second skew from Date.now(), and its offset; on
+ *  a console that knows its own time zone, its own clock and that offset. */
+function readClock(): { skew: number; offset: number; mac: boolean } | null {
   const clock = linkStatus().clock;
-  if (!clock) return null;
-  return { skew: Math.round((clock.utc - Date.now()) / 1000) * 1000, offset: clock.offsetMinutes };
+  if (clock) return { skew: Math.round((clock.utc - Date.now()) / 1000) * 1000, offset: clock.offsetMinutes, mac: true };
+  const offset = hostOffsetMinutes();
+  return offset === null ? null : { skew: 0, offset, mac: false };
 }
 
 function readWifi(): WifiStatus | null {
@@ -360,6 +363,8 @@ export interface ShellSystem {
   offset: Accessor<number>;
   /** True while the time comes from the paired Mac's clock. */
   macClock: Accessor<boolean>;
+  /** True while the time zone is the console's own setting. */
+  hostClock: Accessor<boolean>;
   setOffset(minutes: number): void;
   table: Accessor<ShellTable>;
   link: Accessor<LinkStatus>;
@@ -533,7 +538,8 @@ export function createShellSystem(): ShellSystem {
   return {
     now,
     offset,
-    macClock: () => clock() !== null,
+    macClock: () => clock()?.mac === true,
+    hostClock: () => clock()?.mac === false,
     setOffset,
     table,
     link,

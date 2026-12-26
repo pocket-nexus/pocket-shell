@@ -79,6 +79,7 @@ shells/
   desktop/   src/system-ui, scripts, test, assets, docs, preview, site, manifests; does not build at this pin
 devices/
   3ds/       the Nintendo 3DS host program (C, the platform's media, offload, SOC and worker sources, a Rust archive, its Makefile and build), host contract, tests
+  cardputer-zero/  the CardputerZero program for an HDMI touch panel (a Rust crate over PocketJS's Linux drivers), its host contract, its composed target
   psp/       the PSP program (a Rust crate over PocketJS's PSP library), its host contract, host tests
   services/  portable C host services the 3DS program and the Tab5 firmware compile: the .pocket reader, the Pocket Link 2 client, launcher, fs, JSON, SHA-256, photo images, media stream headers, quirc
   m5stack/   M5Stack Tab5 firmware (ESP-IDF): programs, platforms, apps, tools, tests, docs
@@ -101,6 +102,7 @@ docs/        APP-CONTRACT.md, POCKET-PACKAGE.md, POCKET-LINK.md, APPLETS.md, POC
 scripts/     setup, the asset check, the release, repository paths and process helpers
 vendor/
   pocketjs/  PocketJS submodule: the UI framework, the compiler and host contracts, the engine crates, the PSP library, the 3DS platform's hooks and input, the PICA renderer
+  pocket-targets/  Pocket Targets submodule: the CardputerZero board target and its Linux kit (KMS output, touch panel, cross build, SSH deploy)
 ```
 
 `shells/3ds` and `shells/touch` are Bun packages of the root workspace with
@@ -150,6 +152,7 @@ bun run push [hn]                # rebuild and hot-push the launcher (or install
 bun run offer                    # build the applets (3DS and Tab5 packages) and serve them from the reference Pocket Link 2 Hub
 bun run tab5 [app…]              # build the launcher and the applets for the M5Stack Tab5 into dist/tab5
 bun run psp                      # build the PSP EBOOT (the launcher) from devices/psp; packages and bundles in dist/psp
+bun run zero                     # build the CardputerZero program and its apps; `bun run zero install` puts them on the device
 bun run shot                     # capture both console screens
 bun run 3ds                      # full console binary in dist/3ds
 bun run touch guest
@@ -170,7 +173,8 @@ no checkout there, `bun run tab5` and `bun run psp` build the launcher, and
 names the variable and the path it read.
 [shells/3ds](shells/3ds/README.md#commands) has what the checkout needs.
 
-PocketJS is pinned through `vendor/pocketjs`, the one submodule. **PocketJS
+PocketJS is pinned through the `vendor/pocketjs` submodule, and the board target
+of the CardputerZero through `vendor/pocket-targets`. **PocketJS
 is UI infrastructure and this repository is the Runtime built on it**: the
 app contract, the `.pocket` container, Pocket Link, the applets, the
 application catalog and switching between applications on a device are here.

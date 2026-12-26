@@ -1,9 +1,11 @@
 # Working in this repository
 
 Pocket Shell is a product built on PocketJS, which arrives as the
-`vendor/pocketjs` submodule. Nothing in `vendor/` is edited here: a change
-lands in [pocket-nexus/pocketjs](https://github.com/pocket-nexus/pocketjs)
-first, and this repository moves its pin. The Pocket Applets are in
+`vendor/pocketjs` submodule, and on the board targets of
+[pocket-nexus/pocket-targets](https://github.com/pocket-nexus/pocket-targets),
+the `vendor/pocket-targets` submodule. Nothing in `vendor/` is edited here: a
+change lands in [pocket-nexus/pocketjs](https://github.com/pocket-nexus/pocketjs)
+or pocket-targets first, and this repository moves its pin. The Pocket Applets are in
 [pocket-nexus/applets](https://github.com/pocket-nexus/applets), which builds
 them against this repository (the kit in `ui/`, the app contract, the package
 and the CLI). **The dependency runs one way**: the launcher builds, and the
@@ -22,8 +24,8 @@ application operations 39 `appTable`, 40 `appLaunch`, 41 `appShot` and 51
 `appClose` for a product host; the 3DS, PSP and Tab5 programs implement 39
 to 41.
 
-The repository holds **three shells, three device programs and the C host
-services two of them share**, and a change belongs to one of them:
+The repository holds **three shells, four device programs and the C host
+services they share**, and a change belongs to one of them:
 
 - `shells/3ds/`: Pocket Shell, the launcher (`shell/`), and the scripts that
   build it and, from a checkout of pocket-nexus/applets, the **Pocket
@@ -85,6 +87,18 @@ services two of them share**, and a change belongs to one of them:
   psp` builds it (`shells/3ds/scripts/psp.ts`), and `devices/psp/test` runs
   its link and media code on the build machine; `devices/psp/README.md`
   lists each source.
+- `devices/cardputer-zero/`: the program for the M5Stack CardputerZero (Linux
+  on a Raspberry Pi CM0) and a 720x1280 HDMI touch panel, a Rust crate
+  (`program/`): the launcher and the applets that need no Pocket Hub, one
+  guest at a time, a home ball on a KMS plane, `globalThis.fs` from
+  `devices/services/fs.c`, Wi-Fi over NetworkManager and the companion's
+  `store` service on its own disk. **The board is a PocketJS target**:
+  `pocket.host.config.ts` composes `m5stackCardputerZeroHdmi` of
+  `vendor/pocket-targets` with this program and its host contract
+  (`pocket.host.json`, id `cardputer-zero`), and the target's Linux kit owns
+  the KMS output, the touch panel, the cross build, the systemd unit and the
+  deploy. `bun run zero` builds and installs it (`shells/3ds/scripts/zero.ts`).
+  The other devices' programs do not use pocket-targets.
 - `devices/services/`: portable C the 3DS program and the Tab5 firmware
   compile: the `.pocket` reader (`pocket_container.c`), the Pocket Link 2
   client (`link2*.c`), the launcher's app table, `data.fs`, a JSON reader,
