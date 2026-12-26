@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Pocket Shell's CardputerZero program: the launcher as app 0 and the installed
+# applets after it, one guest at a time, on the Zero's HDMI touch panel.
+# `bun run zero` builds it through the board's target (../pocket.host.config.ts),
+# whose Linux kit stages a wrapper of this manifest; Cargo cannot read
+# pocket-linux-panel's own manifest without it.
+
+[package]
+name = "pocket-shell-zero"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+# A standalone graph: Cargo does not search the directories above for a workspace.
+[workspace]
+
+[dependencies]
+pocket-runtime = { path = "../../../vendor/pocketjs/engine/runtime" }
+pocket-drivers = { path = "../../../vendor/pocketjs/engine/drivers" }
+pocket-package = { path = "../../../vendor/pocketjs/engine/package" }
+pocket-spec = { path = "../../../vendor/pocketjs/engine/spec" }
+pocket-raster = { path = "../../../vendor/pocketjs/engine/raster" }
+pocketjs-core = { path = "../../../vendor/pocketjs/engine/core" }
+pocket-guest-rquickjs = { path = "../../../vendor/pocketjs/engine/guest-rquickjs" }
+pocket-linux-hooks = { path = "../../../vendor/pocketjs/platforms/linux/hooks" }
+pocket-linux-worker = { path = "../../../vendor/pocketjs/platforms/linux/worker" }
+pocket-linux-drm = { path = "../../../vendor/pocketjs/platforms/linux/drm" }
+pocket-linux-panel = { path = "../../../vendor/pocket-targets/kits/linux/rust/pocket_linux_panel" }
+rquickjs = "0.14"
+libc = "0.2.191"
+serde_json = "1"
+ureq = "3.6"
+
+[build-dependencies]
+pocket-profile-build = { path = "../../../vendor/pocketjs/engine/profile-build" }
+cc = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = "debuginfo"
