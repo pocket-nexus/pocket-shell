@@ -18,7 +18,7 @@ import { Image, View } from "@pocketjs/framework/components";
  *  show one picture. */
 export type IconArt =
   | "settings" | "mac" | "wifi" | "apps" | "hn" | "nexus" | "youtube" | "x" | "discord" | "camera" | "photos"
-  | "github" | "weather" | "podcasts" | "maps" | "homeassistant" | "spotify" | "notes" | "appstore";
+  | "github" | "weather" | "podcasts" | "maps" | "homeassistant" | "spotify" | "notes" | "lody" | "appstore";
 
 /** Corner radius as a fraction of the side (tools/icons/bake.ts ICON_RADIUS). */
 const ICON_RADIUS = 0.2;
@@ -45,6 +45,7 @@ const ART: Record<IconArt | "plain", readonly Variant[]> = {
   homeassistant: [[24, 32, "art/icons/homeassistant-24.png"], [46, 64, "art/icons/homeassistant-46.png"], [64, 64, "art/icons/homeassistant-64.png"]],
   spotify: [[24, 32, "art/icons/spotify-24.png"], [46, 64, "art/icons/spotify-46.png"], [64, 64, "art/icons/spotify-64.png"]],
   notes: [[24, 32, "art/icons/notes-24.png"], [46, 64, "art/icons/notes-46.png"], [64, 64, "art/icons/notes-64.png"]],
+  lody: [[24, 32, "art/icons/lody-24.png"], [46, 64, "art/icons/lody-46.png"], [64, 64, "art/icons/lody-64.png"]],
   appstore: [[24, 32, "art/icons/appstore-24.png"], [46, 64, "art/icons/appstore-46.png"], [64, 64, "art/icons/appstore-64.png"]],
   /** The finish alone, over the tint and glyph of an app that ships no icon. */
   plain: [[24, 32, "art/icons/plain-24.png"], [46, 64, "art/icons/plain-46.png"], [64, 64, "art/icons/plain-64.png"]],
@@ -73,6 +74,7 @@ const APP_ART: Record<string, IconArt> = {
   "dev.pocket-nexus.homeassistant": "homeassistant",
   "dev.pocket-nexus.spotify": "spotify",
   "dev.pocket-nexus.notes": "notes",
+  "dev.pocket-nexus.lody": "lody",
   "dev.pocket-nexus.store": "appstore",
 };
 
