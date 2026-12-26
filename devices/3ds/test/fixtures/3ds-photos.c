@@ -20,7 +20,7 @@ static uint16_t synthetic(uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
   return x < w / 2 ? (uint16_t)(0x1f << 11) : (uint16_t)0x1f;
 }
 
-/* PSM_5650 (red low) to "r,g,b" scaled to 8 bits. */
+/* BGR565 (red low) to "r,g,b" scaled to 8 bits. */
 static void print_5650(const char *label, uint16_t p) {
   unsigned r = (p & 0x1fu) << 3, g = ((p >> 5) & 0x3fu) << 2, b = ((p >> 11) & 0x1fu) << 3;
   printf("\"%s\":[%u,%u,%u]", label, r, g, b);

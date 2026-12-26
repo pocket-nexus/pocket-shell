@@ -3,7 +3,7 @@
  *
  * The stream task owns the socket. It reads the companion's PKMV stream
  * (link/media-stream.ts): PAL8 pictures are applied to a reference picture
- * and expanded into a ring of PSM_5650 frames, IMA ADPCM blocks are decoded
+ * and expanded into a ring of BGR565 frames, IMA ADPCM blocks are decoded
  * into a ring of PCM blocks, and every packet returns one credit. The audio
  * task writes the PCM ring to the board's speaker and keeps the clock: the
  * position is the block being played plus the time since it started. The
@@ -38,8 +38,7 @@
 #include "pocket/textures.h"
 #include "quickjs.h"
 
-/* contracts/spec/spec.ts: PSM_5650 and IMG_FLAG_LINEAR. */
-#define PSM_5650 0u
+/* contracts/spec/spec.ts: IMG_FLAG_LINEAR. */
 #define IMG_FLAG_LINEAR 2u
 
 enum { IDLE, OPENING, BUFFERING, PLAYING, ENDED, FAILED };
@@ -235,7 +234,7 @@ static bool put_audio(const uint8_t *data, unsigned size, uint32_t pts) {
   return false;
 }
 
-/* The PAL8 palette in the core's PSM_5650: red and blue trade places. */
+/* The PAL8 palette in the core's BGR565: red and blue trade places. */
 static void palette_to_5650(MediaPal8 *state, unsigned colors) {
   for (unsigned i = 0; i < colors; ++i) {
     const uint16_t v = state->lut[i];
@@ -592,7 +591,7 @@ static int32_t media_texture(void) {
       entry[1] = MEDIA_WIDTH >> 8;
       entry[2] = MEDIA_HEIGHT & 0xff;
       entry[3] = MEDIA_HEIGHT >> 8;
-      entry[4] = PSM_5650;
+      entry[4] = POCKET_TEX_FORMAT_BGR565;
       entry[5] = IMG_FLAG_LINEAR;
       texture_handle = pocket_texture_upload_entry(runtime, entry, bytes);
       free(entry);

@@ -32,7 +32,7 @@ use core::sync::atomic::{
     Ordering::{AcqRel, Acquire, Relaxed, Release},
 };
 
-use pocketjs_core::spec::{img, psm};
+use pocketjs_core::spec::{img, tex_format};
 use pocketjs_core::Ui;
 use pocketjs_psp::psp::sys::{self, IoOpenFlags, IoWhence, SceUid};
 use pocketjs_psp::{audio, ge};
@@ -834,7 +834,7 @@ pub unsafe fn texture(ui: &mut Ui) -> i32 {
         // linearly because the plane is drawn scaled.
         let mut init = alloc::vec![0u8; 1024 + wire::WIDTH * wire::HEIGHT];
         init[3] = 0xff;
-        let tex = ui.upload_texture_flags(&init, wire::WIDTH as u32, wire::HEIGHT as u32, psm::PSM_T8, img::FLAG_LINEAR);
+        let tex = ui.upload_texture_flags(&init, wire::WIDTH as u32, wire::HEIGHT as u32, tex_format::INDEXED8, img::FLAG_LINEAR);
         if tex < 0 {
             return -1;
         }

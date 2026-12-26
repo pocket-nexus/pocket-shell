@@ -4,7 +4,7 @@
  * Tasks. A capture task streams the sensor through esp_video (V4L2, RGB565
  * from the ISP) and turns each frame upright with the PPA: a centered 4:3
  * crop, scaled by a sixteenth-step factor, rotated and mirrored, into one of
- * three preview buffers in the core's PSM_5650 (red in the low bits). The
+ * three preview buffers in the core's BGR565 (red in the low bits). The
  * owner task copies the newest one into the camera texture between turns.
  * At most every CAMERA_SCAN_MS the capture task hands the frame's luma to a
  * decode task that runs quirc. A still is the next frame cropped the same
@@ -49,8 +49,7 @@
 #define CAMERA_OPEN_NO_SCAN 2
 #define PHOTO_WIDTH 640u
 #define PHOTO_HEIGHT 480u
-/* contracts/spec/spec.ts: PSM_5650 and IMG_FLAG_LINEAR. */
-#define PSM_5650 0u
+/* contracts/spec/spec.ts: IMG_FLAG_LINEAR. */
 #define IMG_FLAG_LINEAR 2u
 
 #define CAMERA_FRAME_BYTES (CAMERA_WIDTH * CAMERA_HEIGHT * 2u)
@@ -225,7 +224,7 @@ static int pick_write_buffer(int previous) {
   return chosen;
 }
 
-/* Luma of a PSM_5650 preview for quirc: BT.601 weights on 5/6/5 channels
+/* Luma of a BGR565 preview for quirc: BT.601 weights on 5/6/5 channels
  * scaled to 8 bits. */
 static void fill_luma(const uint16_t *pixels) {
   for (size_t i = 0; i < CAMERA_WIDTH * CAMERA_HEIGHT; i += 1) {
@@ -622,7 +621,7 @@ static int32_t camera_open(int32_t flags) {
     entry[1] = CAMERA_TEXTURE_WIDTH >> 8;
     entry[2] = CAMERA_TEXTURE_HEIGHT & 0xffu;
     entry[3] = CAMERA_TEXTURE_HEIGHT >> 8;
-    entry[4] = PSM_5650;
+    entry[4] = POCKET_TEX_FORMAT_BGR565;
     entry[5] = IMG_FLAG_LINEAR;
     texture_handle = pocket_texture_upload_entry(runtime, entry, bytes);
     free(entry);

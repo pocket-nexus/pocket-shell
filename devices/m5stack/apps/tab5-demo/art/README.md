@@ -15,7 +15,7 @@ bun tools/tab5-demo-art.ts /path/to/M5Tab5-UserDemo
 It decodes each LVGL image (RGB565, or RGB565A8 with an alpha plane),
 halves it with a 2x2 box filter for the 640x360 surface and pads it to
 power-of-two sides with opaque black, since a pak image has power-of-two
-sides of at most 512 and a PSM_5650 entry refuses alpha. The app draws each
+sides of at most 512 and a BGR565 entry refuses alpha. The app draws each
 picture inside a clip of its own size (`Img` in `ui.tsx`). The 1280x720
 launcher picture becomes four tiles of the 640x360 picture:
 
@@ -26,4 +26,4 @@ launcher picture becomes four tiles of the 640x360 picture:
 | `bg_01.png` | 0,256 512x104 | 512x128 |
 | `bg_11.png` | 512,256 128x104 | 128x128 |
 
-`images.json` stores the opaque pictures as PSM_5650 (2 bytes a pixel).
+`images.json` stores the opaque pictures as BGR565 (2 bytes a pixel).

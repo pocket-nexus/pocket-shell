@@ -73,7 +73,7 @@ mod media {
     }
     pub unsafe fn texture(ui: &mut pocketjs_core::Ui) -> i32 {
         use pocketjs_core::spec;
-        ui.upload_texture_flags(&[255; 4 * 4 * 4], 4, 4, spec::psm::PSM_8888, spec::img::FLAG_LINEAR)
+        ui.upload_texture_flags(&[255; 4 * 4 * 4], 4, 4, spec::tex_format::RGBA8, spec::img::FLAG_LINEAR)
     }
     pub fn status() -> String {
         "{\"phase\":\"idle\",\"h264\":false}".into()

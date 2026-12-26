@@ -27,6 +27,7 @@ bool camera_photos_admitted(void) { return admitted_photo; }
 #include <string.h>
 
 #include "pocket_core.h"
+#include "pocket_spec.h"
 #include "quirc/quirc.h"
 
 /* runtime/spec/camera.ts */
@@ -417,7 +418,7 @@ int32_t camera_open(int32_t flags) {
     CAMERA_STAGING_BYTES,
     CAMERA_TEXTURE_WIDTH,
     CAMERA_TEXTURE_HEIGHT,
-    0
+    POCKET_TEX_FORMAT_BGR565
   );
   free(blank);
   if (texture_handle < 0) {

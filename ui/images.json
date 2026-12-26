@@ -315,7 +315,7 @@
     "linear": true
   },
   "art/stripes.svg": {
-    "psm": 0
+    "format": "bgr565"
   },
   "art/switch.svg": {
     "linear": true

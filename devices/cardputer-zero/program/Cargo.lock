@@ -332,14 +332,14 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "pocket-drivers"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "pocket-spec",
 ]
 
 [[package]]
 name = "pocket-gles"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "pocket-drivers",
  "pocket-render",
@@ -348,14 +348,14 @@ dependencies = [
 
 [[package]]
 name = "pocket-gles2"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "pocket-gles",
 ]
 
 [[package]]
 name = "pocket-guest-rquickjs"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "log",
  "pocket-drivers",
@@ -365,7 +365,7 @@ dependencies = [
 
 [[package]]
 name = "pocket-linux-drm"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "drm",
  "libc",
@@ -374,7 +374,7 @@ dependencies = [
 
 [[package]]
 name = "pocket-linux-evdev"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "libc",
  "pocket-drivers",
@@ -383,7 +383,7 @@ dependencies = [
 
 [[package]]
 name = "pocket-linux-hooks"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "libc",
  "pocket-drivers",
@@ -404,7 +404,7 @@ dependencies = [
 
 [[package]]
 name = "pocket-linux-worker"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "cc",
  "libc",
@@ -416,14 +416,14 @@ dependencies = [
 
 [[package]]
 name = "pocket-media"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "pocket-spec",
 ]
 
 [[package]]
 name = "pocket-package"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "pocket-drivers",
  "pocket-spec",
@@ -431,11 +431,11 @@ dependencies = [
 
 [[package]]
 name = "pocket-profile-build"
-version = "0.17.0"
+version = "0.18.0"
 
 [[package]]
 name = "pocket-raster"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "pocket-drivers",
  "pocket-render",
@@ -444,7 +444,7 @@ dependencies = [
 
 [[package]]
 name = "pocket-render"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "pocket-drivers",
  "pocket-spec",
@@ -452,7 +452,7 @@ dependencies = [
 
 [[package]]
 name = "pocket-runtime"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "pocket-drivers",
  "pocket-package",
@@ -486,11 +486,11 @@ dependencies = [
 
 [[package]]
 name = "pocket-spec"
-version = "0.17.0"
+version = "0.18.0"
 
 [[package]]
 name = "pocketjs-core"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "pocket-drivers",
  "pocket-media",

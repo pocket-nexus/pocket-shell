@@ -180,9 +180,12 @@ which fails the build for a package the firmware would refuse, and link it
 into `.rodata` as `pocketjs_package_<name>`. PocketJS's
 `pocketjs_profile_header` exports `pocket_profile.h` through the same CLI
 (`host export`). With `POCKETJS_RUST_FROM_SOURCE=ON` (the default here),
-builds need a Rust toolchain with the `riscv32imafc-unknown-none-elf` target. The image with Pocket Shell and
-the four bundled apps is 7.5 MiB of the 8 MiB `factory` partition.
-`-DPOCKETJS_TAB5_BUNDLED_APPS=` builds without
+builds need a Rust toolchain with the `riscv32imafc-unknown-none-elf` target
+and run Cargo through `tools/cargo` (`POCKETJS_CARGO`), which compiles
+PocketJS's software rasterizer at opt-level 2 in one codegen unit; at
+PocketJS's own settings the image is 34 KiB larger than its partition. The
+image with Pocket Shell and the two bundled apps is 7.9 MiB of the 8 MiB
+`factory` partition. `-DPOCKETJS_TAB5_BUNDLED_APPS=` builds without
 them. `partitions.csv` lays the 16 MiB flash out as `nvs`, `phy_init`, the
 8 MiB `factory` app, the 4 MiB `apps` data partition at 0x810000 (installed
 packages, 64 KiB pages) and the 3.9 MiB `storage` partition at 0xC10000,

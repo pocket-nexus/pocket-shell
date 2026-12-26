@@ -4,7 +4,7 @@
  * photo store (devices/3ds; devices/m5stack
  * programs/m5stack-tab5/components/pocket_camera):
  * DCF names, the camera's RGB565 to RGB888, and the box-filtered thumbnail and
- * full view in the core's PSM_5650 (red in the low bits). Each host brings
+ * full view in the core's BGR565 (red in the low bits). Each host brings
  * its own JPEG codec. devices/3ds/test/fixtures/3ds-photos.c runs this natively.
  */
 

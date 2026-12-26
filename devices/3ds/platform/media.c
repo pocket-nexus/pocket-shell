@@ -17,6 +17,7 @@
 #include "media.h"
 #include "media_wire.h"
 #include "media_adpcm.h"
+#include "pocket_spec.h"
 #include "soc.h"
 #include <3ds.h>
 #include <arpa/inet.h>
@@ -401,7 +402,7 @@ void media_volume(float value) { atomic_store(&volume_percent,(unsigned)(!isfini
 int32_t media_texture_handle(void) {
   if(texture_handle<0 && texture_live) {
     uint8_t *blank=calloc(MEDIA_WIDTH*MEDIA_HEIGHT,2);
-    if(blank) { texture_handle=upload_texture(blank,MEDIA_WIDTH*MEDIA_HEIGHT*2,MEDIA_WIDTH,MEDIA_HEIGHT,0); free(blank); }
+    if(blank) { texture_handle=upload_texture(blank,MEDIA_WIDTH*MEDIA_HEIGHT*2,MEDIA_WIDTH,MEDIA_HEIGHT,POCKET_TEX_FORMAT_BGR565); free(blank); }
   }
   return texture_handle;
 }

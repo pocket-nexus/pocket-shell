@@ -78,7 +78,7 @@
     "linear": true
   },
   "art/stripes.svg": {
-    "psm": 0
+    "format": "bgr565"
   },
   "art/icons/youtube-24.png": {
     "linear": true

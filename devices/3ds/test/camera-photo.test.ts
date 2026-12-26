@@ -89,7 +89,7 @@ describe("the 3DS host's photo code", () => {
     expect(facts.thumbDecode).toEqual([PHOTO_WIDTH / 4, PHOTO_HEIGHT / 4]);
     expect(facts.screenDecode).toEqual([PHOTO_WIDTH / 2, PHOTO_HEIGHT / 2]);
     expect(facts.garbage).toBe(1);
-    // The camera's red-high RGB565 arrives as red in the core's red-low PSM_5650.
+    // The camera's red-high RGB565 arrives as red in the core's red-low BGR565.
     expect(facts.thumbCentre[0]).toBeGreaterThan(230);
     expect(facts.thumbCentre[1]).toBeGreaterThan(230);
     expect(facts.thumbLeft).toEqual([248, 0, 0]);

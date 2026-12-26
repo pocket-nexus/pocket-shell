@@ -23,7 +23,7 @@ The directory was imported from `engine/host-services` of PocketJS at
 | `fs.c`, `fs.h` | PocketJS `contracts/spec/fs.ts` | One guest's `data.fs` tree: the nine ops, quota, and replacement of a file on FAT, which refuses a rename onto an existing name. |
 | `jscan.c`, `jscan.h` | | A bounded JSON reader and a growable JSON writer for the program's own records. |
 | `sha256.c`, `sha256.h` | | SHA-256, HMAC-SHA256, hex, and the slot of an app id (the first 16 hex digits of SHA-256 of the id). |
-| `photos_image.c`, `photos_image.h` | `runtime/spec/camera.ts` | DCF photo names, RGB565 to RGB888 for the encoder, and the box-filtered thumbnail and full view in `PSM_5650`. Each program brings its own JPEG codec. |
+| `photos_image.c`, `photos_image.h` | `runtime/spec/camera.ts` | DCF photo names, RGB565 to RGB888 for the encoder, and the box-filtered thumbnail and full view in `BGR565`. Each program brings its own JPEG codec. |
 | `media_wire.h`, `media_adpcm.h` | `runtime/spec/media.ts`, `runtime/spec/media-adpcm.ts`, `docs/MEDIA.md` | The media stream's header and packet layouts, PAL8 frame expansion, and the IMA ADPCM block decoder. |
 | `quirc/` | | QR-code recognition, vendored unmodified (`quirc/VENDORED.txt`). |
 

@@ -256,7 +256,7 @@ impl OpProvider for Ops {
                 41 => OpResult::Integer(i64::from(*self.shot.get_or_insert_with(|| {
                     // Bilinear: the 256×128 shot stretches back over 480×272.
                     if SHOT_VALID && GUEST_SHOT {
-                        ui.upload_texture_flags(&SHOT.0, SHOT_W, SHOT_H, spec::psm::PSM_8888, spec::img::FLAG_LINEAR)
+                        ui.upload_texture_flags(&SHOT.0, SHOT_W, SHOT_H, spec::tex_format::RGBA8, spec::img::FLAG_LINEAR)
                     } else {
                         -1
                     }

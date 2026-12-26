@@ -445,7 +445,8 @@ static JSValue host_operation(JSContext *ctx, JSValueConst this_value, int argc,
     unsigned padded_height = coverage_height((unsigned)height);
     return JS_NewInt32(ctx, ui_upload_texture(coverage_pixels,
                                               envelope * padded_height * 4,
-                                              envelope, padded_height, 3));
+                                              envelope, padded_height,
+                                              POCKET_TEX_FORMAT_RGBA8));
   }
   case HostOffloadSession:
     return JS_NewInt32(ctx, offload_session());

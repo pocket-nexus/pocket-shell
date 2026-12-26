@@ -25,8 +25,6 @@
 #define PHOTO_KIND_FULL 1
 #define PHOTO_PENDING (-2)
 #define PHOTO_MAX_QUEUE 24
-/* contracts/spec/spec.ts PSM.PSM_5650: red in the low five bits. */
-#define PSM_5650 0u
 
 /* The folder and file names this module gives its own photos (DCF). */
 #define OWN_FOLDER "100POCKT"
@@ -66,7 +64,7 @@ typedef struct {
   int32_t id;
   char name[NAME_CAPACITY];
   int32_t kind;
-  uint16_t *pixels; /* LOAD: texture-sized PSM_5650 */
+  uint16_t *pixels; /* LOAD: texture-sized BGR565 */
   uint32_t texture_width, texture_height;
   uint32_t ms;
   char error[96];
@@ -788,9 +786,9 @@ void photos_present(void) {
       if (handle_count < MAX_HANDLES) {
         size_t bytes =
             (size_t)result->texture_width * result->texture_height * 2u;
-        handle = pocket_texture_upload(runtime, result->pixels, bytes,
-                                       result->texture_width,
-                                       result->texture_height, PSM_5650);
+        handle = pocket_texture_upload(
+            runtime, result->pixels, bytes, result->texture_width,
+            result->texture_height, POCKET_TEX_FORMAT_BGR565);
       }
       free(result->pixels);
       result->pixels = NULL;
