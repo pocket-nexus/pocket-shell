@@ -19,8 +19,10 @@ static const char *const HOP_BY_HOP[] = {"connection",
                                          "upgrade"};
 /* Response headers kept first when a response carries more than fits. */
 static const char *const PRIORITY[] = {
-    "content-type",  "location", "etag", "last-modified",
-    "cache-control", "expires",  "date", "retry-after"};
+    "content-type",      "location",          "link",
+    "etag",              "last-modified",     "cache-control",
+    "expires",           "date",              "retry-after",
+    "x-ratelimit-limit", "x-ratelimit-reset", "x-ratelimit-remaining"};
 
 static bool listed(const char *const *names, size_t count, const char *name) {
   for (size_t i = 0; i < count; ++i)

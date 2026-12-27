@@ -14,6 +14,7 @@
  *   start <url> error <message>          the transport refused the request
  *   status linked | not linked           the link's state after a wait
  *   clock <ms>                           the time Hub gave at the link
+ *   head <url> <json>                    a request's headers fact
  *   fetch <url> <status> <end> <body>    headers status, end status, body
  *   switch <output>                      a launch the launcher took
  *   end <url> <status> <message>         a request the link ended
@@ -246,6 +247,7 @@ static void fetch(const char *url) {
         uint64_t status = 0;
         json_find_u64(json_span(head, strlen(head)), "status", &status);
         body[body_length] = 0;
+        printf("head %s %s\n", url, head);
         printf("fetch %s %u %d %s\n", url, (unsigned)status, (int)fact.status,
                body);
         return;
@@ -385,6 +387,7 @@ int main(int argc, char **argv) {
 
   /* Hub performs each request, for the app that runs. */
   fetch("https://companion.pocket/nothing/here");
+  fetch("https://companion.pocket/x/wide");
   fetch("https://companion.pocket/x/status");
   link2_host_guest_end();
   launcher_set_current(home_slot, &launcher);

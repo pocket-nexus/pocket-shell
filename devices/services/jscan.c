@@ -77,36 +77,37 @@ JsonSpan json_span(const char *text, size_t length) {
   return span;
 }
 
-bool json_find(JsonSpan object, const char *key, JsonSpan *value) {
+bool json_member(JsonSpan object, size_t *cursor, JsonSpan *key, JsonSpan *value) {
   const char *text = object.start;
   size_t length = object.length;
-  if (text == NULL || key == NULL) return false;
-  size_t key_length = strlen(key);
-  size_t at = skip_space(text, length, 0);
-  if (at >= length || text[at] != '{') return false;
+  if (text == NULL || *cursor > length) return false;
+  size_t at = skip_space(text, length, *cursor);
+  /* The object's brace opens the first member, a comma every other. */
+  if (at >= length || text[at] != (*cursor == 0 ? '{' : ',')) return false;
   at = skip_space(text, length, at + 1);
-  if (at < length && text[at] == '}') return false;
-  while (at < length) {
-    if (text[at] != '"') return false;
-    size_t key_end = skip_string(text, length, at);
-    if (key_end == SIZE_MAX) return false;
+  if (at >= length || text[at] != '"') return false;
+  size_t key_end = skip_string(text, length, at);
+  if (key_end == SIZE_MAX) return false;
+  *key = json_span(text + at, key_end - at);
+  at = skip_space(text, length, key_end);
+  if (at >= length || text[at] != ':') return false;
+  size_t value_start = skip_space(text, length, at + 1);
+  size_t value_end = skip_value(text, length, value_start);
+  if (value_end == SIZE_MAX) return false;
+  *value = json_span(text + value_start, value_end - value_start);
+  *cursor = value_end;
+  return true;
+}
+
+bool json_find(JsonSpan object, const char *key, JsonSpan *value) {
+  if (key == NULL) return false;
+  size_t key_length = strlen(key), at = 0;
+  JsonSpan name, found;
+  while (json_member(object, &at, &name, &found)) {
     /* Keys are compared raw: host keys never need escapes. */
-    bool match = key_end - at - 2 == key_length && memcmp(text + at + 1, key, key_length) == 0;
-    at = skip_space(text, length, key_end);
-    if (at >= length || text[at] != ':') return false;
-    size_t value_start = skip_space(text, length, at + 1);
-    size_t value_end = skip_value(text, length, value_start);
-    if (value_end == SIZE_MAX) return false;
-    if (match) {
-      value->start = text + value_start;
-      value->length = value_end - value_start;
-      return true;
-    }
-    at = skip_space(text, length, value_end);
-    if (at >= length) return false;
-    if (text[at] == '}') return false;
-    if (text[at] != ',') return false;
-    at = skip_space(text, length, at + 1);
+    if (name.length - 2 != key_length || memcmp(name.start + 1, key, key_length) != 0) continue;
+    *value = found;
+    return true;
   }
   return false;
 }

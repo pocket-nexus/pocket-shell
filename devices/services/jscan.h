@@ -3,7 +3,7 @@
  * A bounded JSON reader and writer for the host's own records: the link's
  * ctrl frames, the package plan's `app` object, the guest's net metadata.
  *
- * The reader never builds a tree. json_find walks ONE object's top-level
+ * The reader never builds a tree. json_member and json_find walk ONE object's top-level
  * members and returns the raw span of a member's value; nested objects are
  * read by finding inside that span. Malformed input reads as "not found".
  * The writer appends to a growable buffer that latches failure instead of
@@ -22,7 +22,11 @@ typedef struct {
   size_t length;
 } JsonSpan;
 
-/* `object` must span one JSON object (leading whitespace allowed). */
+/* The member after `*cursor`, 0 for the first: the raw spans of its key, with
+ * the quotes, and of its value. False after the last one, or when what
+ * follows is malformed. `object` must span one JSON object (leading
+ * whitespace allowed). */
+bool json_member(JsonSpan object, size_t *cursor, JsonSpan *key, JsonSpan *value);
 bool json_find(JsonSpan object, const char *key, JsonSpan *value);
 /* Unescape a string value into `out` as UTF-8 + NUL; false when the value is
  * not a string or does not fit. */

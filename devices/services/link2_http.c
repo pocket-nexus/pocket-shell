@@ -195,6 +195,36 @@ static size_t on_body(void *context, uint32_t request, size_t offset,
   return take;
 }
 
+/* Kept first when a response has more header fields than one fact holds; the
+ * firmware's own client keeps the same ones (pocket_http_esp record.c). */
+static const char *const PRIORITY[] = {
+    "content-type",      "location",          "link",
+    "etag",              "last-modified",     "cache-control",
+    "expires",           "date",              "retry-after",
+    "x-ratelimit-limit", "x-ratelimit-reset", "x-ratelimit-remaining"};
+
+static bool prioritized(JsonSpan name) {
+  for (size_t i = 0; i < sizeof PRIORITY / sizeof *PRIORITY; ++i)
+    if (name.length == strlen(PRIORITY[i]) + 2 &&
+        !memcmp(name.start + 1, PRIORITY[i], name.length - 2))
+      return true;
+  return false;
+}
+
+/* Append one field; one that does not fit is left out. */
+static void append_field(JsonBuffer *head, JsonSpan name, JsonSpan value,
+                         bool *first) {
+  /* A comma and a colon; three bytes stay for the braces and the NUL. */
+  if (head->length + name.length + value.length + 2 + 3 > head->limit)
+    return;
+  if (!*first)
+    jbuf_text(head, ",");
+  jbuf_raw(head, name.start, name.length);
+  jbuf_text(head, ":");
+  jbuf_raw(head, value.start, value.length);
+  *first = false;
+}
+
 static void on_head(void *context, uint32_t request, const char *json,
                     size_t length) {
   (void)context;
@@ -215,11 +245,16 @@ static void on_head(void *context, uint32_t request, const char *json,
   jbuf_u64(&head, status);
   jbuf_text(&head, ",\"url\":");
   jbuf_raw(&head, url.start, url.length);
-  jbuf_text(&head, ",\"headers\":");
-  jbuf_raw(&head, headers.start, headers.length);
-  jbuf_text(&head, "}");
+  jbuf_text(&head, ",\"headers\":{");
+  bool first = true;
+  JsonSpan name, field;
+  for (int pass = 0; pass < 2; ++pass)
+    for (size_t at = 0; json_member(headers, &at, &name, &field);)
+      if (prioritized(name) == (pass == 0))
+        append_field(&head, name, field, &first);
+  jbuf_text(&head, "}}");
   if (!jbuf_cstr(&head)) {
-    /* A header block over one worker event: the stream fails, as in version 1. */
+    /* The URL alone is over one fact. */
     jbuf_free(&head);
     finish(r, POCKET_WORKER_FAILED);
     cancel(r);
