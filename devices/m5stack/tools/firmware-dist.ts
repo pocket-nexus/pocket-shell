@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { systemFontLicense } from "../../system-font.ts";
+import { systemFontLicense } from "../../../vendor/pocketjs/tools/system-font.ts";
 
 const root = resolve(import.meta.dir, "..");
 const args = process.argv.slice(2);

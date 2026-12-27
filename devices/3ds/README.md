@@ -935,7 +935,7 @@ the host updates them before the tick and teardown runs after terminal completio
 **The program holds the glyphs that run-time text is drawn with**: names,
 messages and titles in Chinese, Japanese and Korean, emoji and signs draw in
 the first frame that shows them, without the companion (PocketJS
-`docs/SYSTEM-FONT.md`). `build.ts` bakes the pack with `devices/system-font.ts`,
+`docs/SYSTEM-FONT.md`). `build.ts` bakes the pack with PocketJS's `tools/system-font.ts`,
 which the Tab5 firmware's build uses too; the first build fetches the Noto
 fonts into `~/.cache/pocket-nexus/fonts` (`POCKET_FONT_CACHE`) and later ones
 read the baked pack there. `src/system_font.S` links it in, and every guest's

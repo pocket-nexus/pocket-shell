@@ -20,7 +20,7 @@ text is in [LICENSE](LICENSE).
 | `native/tsn`: the changes to the runtime of tsn 0.5.2 and the stand-in for its host functions | Started from the PlayStation 3 port in [meshy-dev/ThreeRT](https://github.com/meshy-dev/ThreeRT) (MIT) at commit `850da560eab40b7c301cd23f2e00d0a3d15293de`; the context lines of the patch are tsn's (MIT or Apache-2.0). The notices are [native/tsn/LICENSE.ThreeRT-MIT](native/tsn/LICENSE.ThreeRT-MIT) and [native/tsn/LICENSE.tsn-MIT](native/tsn/LICENSE.tsn-MIT). tsn itself is not in this repository |
 | `devices/services/quirc`: the quirc QR decoder, vendored unmodified | ISC, [devices/services/quirc/LICENSE](devices/services/quirc/LICENSE) |
 | Third-party fonts and derived font atlases | Their accompanying font licenses |
-| The system fonts of the Tab5 firmware and the 3DS program, which `devices/system-font.ts` bakes at build time from Inter, Noto Sans CJK SC, Noto Emoji and Noto Sans Symbols 2 | SIL OFL 1.1; the notices are `LICENSE-fonts.txt` in the firmware archive and beside the `.3dsx`. The fonts are not in this repository |
+| The system fonts of the Tab5 firmware and the 3DS program, which PocketJS's `tools/system-font.ts` bakes at build time from Inter, Noto Sans CJK SC, Noto Emoji and Noto Sans Symbols 2 | SIL OFL 1.1; the notices are `LICENSE-fonts.txt` in the firmware archive and beside the `.3dsx`. The fonts are not in this repository |
 | Third-party files in `devices/m5stack`: M5Stack's Tab5 demo pictures, Bosch's BMI270 feature image | Their accompanying notices (MIT, BSD-3-Clause) |
 
 The desktop import retains the original GPL version grant. It is maintained

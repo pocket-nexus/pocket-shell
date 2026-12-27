@@ -10,7 +10,7 @@
 // --extension: the pack for the microSD card, every character the fonts draw
 // in the two text faces.
 import { copyFileSync } from "node:fs";
-import { systemFont } from "../../system-font.ts";
+import { systemFont } from "../../../vendor/pocketjs/tools/system-font.ts";
 
 const PARTITION = [
   "24:regular:latin,gb2312,symbols",
