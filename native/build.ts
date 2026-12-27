@@ -22,8 +22,8 @@ const TSN_VERSION = "0.5.2";
 /** The hosts whose program loads images (docs/POCKET-PACKAGE.md). */
 export const NATIVE_HOSTS: ReadonlySet<string> = new Set(["tab5-home"]);
 /** PSRAM the collector reserves: the old generation and the nursery. */
-const HEAP_BYTES = 8 * 1024 * 1024;
-const NURSERY_BYTES = 1024 * 1024;
+export const HEAP_BYTES = 8 * 1024 * 1024;
+export const NURSERY_BYTES = 1024 * 1024;
 
 export interface NativeOptions {
   /** the compiled UI bundle, a classic script */
@@ -62,7 +62,7 @@ function toolchain(): string {
 
 /** tsn's runtime headers with the console port applied, and its library with
  *  host.ts as node:wasi, where tsn accepts native declarations. */
-function prepareTsn(work: string): { tsn: string; rt: string; lib: string } {
+export function prepareTsn(work: string): { tsn: string; rt: string; lib: string } {
   const tsn = process.env.TSN_BIN ?? Bun.which("tsn") ?? join(homedir(), ".local/bin/tsn");
   const home = process.env.TSN_HOME ?? join(homedir(), ".tsn");
   const version = existsSync(tsn) ? run([tsn, "--version"], { env: QUIET }).trim() : "none";
