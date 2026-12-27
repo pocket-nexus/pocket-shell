@@ -141,6 +141,7 @@ function buildContext(args: readonly string[]): RuntimeBuildContext {
     profile,
     profileHash: hashPocketProfile(profile),
     configDirectory: ZERO_DEVICE,
+    appConfigDirectory: ZERO_DEVICE,
     outdir: DIST_ZERO,
     output: OUTPUT,
     args,
