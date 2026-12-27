@@ -92,6 +92,7 @@ import {
 } from "node:fs";
 import { availableParallelism } from "node:os";
 import { dirname, join, resolve as resolvePath } from "node:path";
+import { fileURLToPath } from "node:url";
 import { encodePocketPackage } from "../../runtime/spec/pocket-package.ts";
 import {
   extractHostBuildInputs,
@@ -113,7 +114,7 @@ import { checkAppletBundle, checkAppletSources, formatAppletDiagnostics } from "
 const softwareProfile = THREE_DS_PROFILE;
 
 /** This repository's root, with a trailing slash: outputs, plans and caches. */
-const repository = new URL("../..", import.meta.url).pathname;
+const repository = fileURLToPath(new URL("../..", import.meta.url));
 /** The pinned PocketJS: the guest compiler, the engine crates, the platform,
  *  the renderer and the QuickJS facade. */
 const pocketjs = `${repository}vendor/pocketjs/`;

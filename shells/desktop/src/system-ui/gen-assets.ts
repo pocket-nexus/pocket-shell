@@ -46,6 +46,7 @@
 import { parse as parseFont, type Font } from "opentype.js";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   bakeSlot,
   type BakedAtlas,
@@ -56,7 +57,7 @@ import {
   FONT_HEADER_SIZE,
 } from "../../../../vendor/pocketjs/contracts/spec/spec.ts";
 
-const ROOT = new URL("../..", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const OUT = join(ROOT, "src/system-ui/fonts");
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
