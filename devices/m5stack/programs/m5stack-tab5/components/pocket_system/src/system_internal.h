@@ -29,9 +29,11 @@ void wifi_address(char *out, size_t capacity);
 void usb_link_start(void);
 bool usb_link_attached(void);
 
-/* clock.c: the wall clock from SNTP, started with the radio. clock_wait
- * returns true once the clock has been set, false after `ms` without. */
+/* clock.c: the wall clock from SNTP, started with the radio, and from the Hub
+ * at a link until SNTP answered. clock_wait returns true once the clock has
+ * been set, false after `ms` without. */
 void clock_start(void);
+void clock_from_hub(int64_t utc_ms);
 bool clock_wait(uint32_t ms);
 
 /* services_host.c: run `job` on the system task, whose stack is internal

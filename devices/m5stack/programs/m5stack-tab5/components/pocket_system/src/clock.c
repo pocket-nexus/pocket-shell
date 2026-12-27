@@ -1,5 +1,7 @@
 /*
- * The wall clock from SNTP (CONFIG_POCKET_SYSTEM_SNTP_SERVER). Every address
+ * The wall clock, from SNTP (CONFIG_POCKET_SYSTEM_SNTP_SERVER) and, until that
+ * answers, from the Hub this device links with (clock_from_hub), which is all
+ * a device on a cable without Wi-Fi has. Every address
  * the radio is assigned restarts the client, so a new network synchronizes
  * the clock within one exchange instead of after lwIP's retry backoff; lwIP
  * then synchronizes again every CONFIG_LWIP_SNTP_UPDATE_DELAY ms. The clock
@@ -64,6 +66,18 @@ void clock_start(void) {
                                         on_address, NULL);
   if (result != ESP_OK)
     ESP_LOGE(TAG, "SNTP did not start (%s)", esp_err_to_name(result));
+}
+
+void clock_from_hub(int64_t utc_ms) {
+  if (utc_ms <= 0 || clock_wait(0))
+    return;
+  const struct timeval now = {.tv_sec = (time_t)(utc_ms / 1000),
+                              .tv_usec = (suseconds_t)(utc_ms % 1000 * 1000)};
+  if (settimeofday(&now, NULL) != 0)
+    return;
+  ESP_LOGI(TAG, "clock set from the Hub: %lld", (long long)now.tv_sec);
+  if (events != NULL)
+    xEventGroupSetBits(events, CLOCK_SET);
 }
 
 bool clock_wait(uint32_t ms) {
