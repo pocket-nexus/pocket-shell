@@ -51,6 +51,8 @@ export interface ShellApp {
   id: string;
   title: string;
   version: string;
+  /** The package's footer hash, 16 hex digits. */
+  hash: string;
   bytes: number;
 }
 
@@ -298,6 +300,7 @@ export function readAppTable(): ShellTable {
           id: app.id ?? app.output!,
           title: toAscii(app.title ?? app.output!),
           version: toAscii(app.version ?? ""),
+          hash: app.hash ?? "",
           bytes: app.bytes ?? 0,
         })),
       current: parsed.current ?? "",

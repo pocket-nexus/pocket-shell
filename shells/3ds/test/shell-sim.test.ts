@@ -28,9 +28,9 @@ const saved = new Map(GLOBALS.map((key) => [key, (globalThis as Record<string, u
 const MAC = { id: "a1b2c3d4e5f60718", name: "Evan's MacBook Pro", address: "192.168.8.120", port: 8628 };
 const PAIRING_URI = "pocketlink://pair?v=1&c=a1b2c3d4e5f60718&h=192.168.8.120&p=8628&s=00112233445566778899aabbccddeeff&n=Evan%27s%20MacBook%20Pro";
 const APPS = [
-  { output: "hn-main", id: "dev.pocket-nexus.hn", title: "Hacker News", version: "0.1.0", bytes: 61_440 },
-  { output: "nexus-main", id: "dev.pocket-nexus.nexus", title: "Pocket Nexus", version: "0.1.0", bytes: 1_240_000 },
-  { output: "pocket3ds-demo-main", id: "dev.pocket-nexus.3ds-demo", title: "Contacts", version: "0.1.0", bytes: 212_000 },
+  { output: "hn-main", id: "dev.pocket-nexus.hn", title: "Hacker News", version: "0.1.0", hash: "0123456789abcdef", bytes: 61_440 },
+  { output: "nexus-main", id: "dev.pocket-nexus.nexus", title: "Pocket Nexus", version: "0.1.0", hash: "ffffffffffffffff", bytes: 1_240_000 },
+  { output: "pocket3ds-demo-main", id: "dev.pocket-nexus.3ds-demo", title: "Contacts", version: "0.1.0", hash: "ffffffffffffffff", bytes: 212_000 },
 ];
 const CATALOG: LinkCatalogApp[] = [
   { id: "dev.pocket-nexus.hn", title: "Hacker News", version: "0.1.0", output: "hn-main", hash: "0123456789abcdef", bytes: 61_440, summary: "Top stories and threads, read on two screens." },
@@ -173,7 +173,7 @@ describe("springboard", () => {
 });
 
 describe("app icons", () => {
-  const GAME = { output: "playset-space-shooter", id: "dev.pocket-nexus.playset.space-shooter", title: "Space Shooter", version: "0.1.0", bytes: 400_000 };
+  const GAME = { output: "playset-space-shooter", id: "dev.pocket-nexus.playset.space-shooter", title: "Space Shooter", version: "0.1.0", hash: "ffffffffffffffff", bytes: 400_000 };
 
   test("an app without baked art shows its tint under the applet glyph; no tile shows initials", async () => {
     const home = await boot({ apps: [...APPS, GAME] });
@@ -207,6 +207,7 @@ describe("springboard pages", () => {
     id: `dev.example.app${index + 1}`,
     title: `App ${index + 1}`,
     version: "1.0.0",
+    hash: "ffffffffffffffff",
     bytes: 40_000,
   }));
   const bootMany = () => boot({ apps: MANY });
@@ -348,6 +349,7 @@ describe("arranging icons", () => {
       id: `dev.example.app${index + 1}`,
       title: `App ${index + 1}`,
       version: "1.0.0",
+      hash: "ffffffffffffffff",
       bytes: 40_000,
     }));
     const home = await boot({ apps: many });
@@ -399,8 +401,8 @@ describe("arranging icons", () => {
     const home = await boot({
       apps: [
         ...APPS,
-        { output: "camera-main", id: "dev.pocket-nexus.camera", title: "Camera", version: "0.1.0", bytes: 90_000 },
-        { output: "photos-main", id: "dev.pocket-nexus.photos", title: "Photos", version: "0.1.0", bytes: 90_000 },
+        { output: "camera-main", id: "dev.pocket-nexus.camera", title: "Camera", version: "0.1.0", hash: "ffffffffffffffff", bytes: 90_000 },
+        { output: "photos-main", id: "dev.pocket-nexus.photos", title: "Photos", version: "0.1.0", hash: "ffffffffffffffff", bytes: 90_000 },
       ],
     });
     await home.run(20);
@@ -864,6 +866,16 @@ describe("the Hub store", () => {
     expect(home.launches).toEqual(["weather-main"]);
   });
 
+  test("a package compiled again without a new version is an update", async () => {
+    const home = await boot({ apps: APPS.map((app) => ({ ...app, hash: app.id === "dev.pocket-nexus.hn" ? "aaaaaaaaaaaaaaaa" : app.hash })) });
+    await home.run(10);
+    await home.tapText("Hub");
+    await home.run(24);
+    // Hacker News is offered at the version that is installed.
+    expect(home.texts("auxiliary").filter((text) => text === "UPDATE")).toHaveLength(2);
+    expect(home.texts("auxiliary")).not.toContain("OPEN");
+  });
+
   test("a row opens the app's page; its button installs the app", async () => {
     const home = await boot();
     await home.run(10);
@@ -923,17 +935,17 @@ test("a journey is a pure function of its input", async () => {
 describe("on the Tab5's 592x360 surface", () => {
   const PHONE_APPS = [
     ...APPS,
-    { output: "camera-main", id: "dev.pocket-nexus.camera", title: "Camera", version: "0.1.0", bytes: 90_000 },
-    { output: "photos-main", id: "dev.pocket-nexus.photos", title: "Photos", version: "0.1.0", bytes: 90_000 },
-    { output: "youtube-main", id: "dev.pocket-nexus.youtube", title: "YouTube", version: "0.1.0", bytes: 90_000 },
-    { output: "x-main", id: "dev.pocket-nexus.x", title: "X", version: "0.1.0", bytes: 90_000 },
-    { output: "discord-main", id: "dev.pocket-nexus.discord", title: "Discord", version: "0.1.0", bytes: 90_000 },
-    { output: "weather-main", id: "dev.pocket-nexus.weather", title: "Weather", version: "0.1.0", bytes: 90_000 },
-    { output: "podcasts-main", id: "dev.pocket-nexus.podcasts", title: "Podcasts", version: "0.1.0", bytes: 90_000 },
-    { output: "maps-main", id: "dev.pocket-nexus.maps", title: "Maps", version: "0.1.0", bytes: 90_000 },
-    { output: "homeassistant-main", id: "dev.pocket-nexus.homeassistant", title: "Home Assistant", version: "0.1.0", bytes: 90_000 },
-    { output: "github-main", id: "dev.pocket-nexus.github", title: "GitHub", version: "0.1.0", bytes: 90_000 },
-    { output: "notes-main", id: "dev.pocket-nexus.notes", title: "Notes", version: "0.1.0", bytes: 90_000 },
+    { output: "camera-main", id: "dev.pocket-nexus.camera", title: "Camera", version: "0.1.0", hash: "ffffffffffffffff", bytes: 90_000 },
+    { output: "photos-main", id: "dev.pocket-nexus.photos", title: "Photos", version: "0.1.0", hash: "ffffffffffffffff", bytes: 90_000 },
+    { output: "youtube-main", id: "dev.pocket-nexus.youtube", title: "YouTube", version: "0.1.0", hash: "ffffffffffffffff", bytes: 90_000 },
+    { output: "x-main", id: "dev.pocket-nexus.x", title: "X", version: "0.1.0", hash: "ffffffffffffffff", bytes: 90_000 },
+    { output: "discord-main", id: "dev.pocket-nexus.discord", title: "Discord", version: "0.1.0", hash: "ffffffffffffffff", bytes: 90_000 },
+    { output: "weather-main", id: "dev.pocket-nexus.weather", title: "Weather", version: "0.1.0", hash: "ffffffffffffffff", bytes: 90_000 },
+    { output: "podcasts-main", id: "dev.pocket-nexus.podcasts", title: "Podcasts", version: "0.1.0", hash: "ffffffffffffffff", bytes: 90_000 },
+    { output: "maps-main", id: "dev.pocket-nexus.maps", title: "Maps", version: "0.1.0", hash: "ffffffffffffffff", bytes: 90_000 },
+    { output: "homeassistant-main", id: "dev.pocket-nexus.homeassistant", title: "Home Assistant", version: "0.1.0", hash: "ffffffffffffffff", bytes: 90_000 },
+    { output: "github-main", id: "dev.pocket-nexus.github", title: "GitHub", version: "0.1.0", hash: "ffffffffffffffff", bytes: 90_000 },
+    { output: "notes-main", id: "dev.pocket-nexus.notes", title: "Notes", version: "0.1.0", hash: "ffffffffffffffff", bytes: 90_000 },
   ];
   const tall = (options: Partial<Console3dsOptions> = {}) => boot({ apps: PHONE_APPS, auxiliary: TAB5, ...options });
   const portrait = (options: Partial<Console3dsOptions> = {}) => boot({ apps: PHONE_APPS, auxiliary: PORTRAIT, ...options });
@@ -957,6 +969,7 @@ describe("on the Tab5's 592x360 surface", () => {
       id: `dev.example.app${index + 1}`,
       title: `App ${index + 1}`,
       version: "1.0.0",
+      hash: "ffffffffffffffff",
       bytes: 40_000,
     }));
     const home = await boot({ apps: many, auxiliary: TAB5 });

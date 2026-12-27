@@ -4,6 +4,7 @@
 //
 //   bun cli/pocket-shell.ts check   --manifest pocket.app.json --target <id|pocket.host.json>
 //   bun cli/pocket-shell.ts compile --manifest pocket.app.json --host-config pocket.host.config.ts --output app.pocket
+//   bun cli/pocket-shell.ts applet  --source DIR --target <id> --output app.pocket
 //   bun cli/pocket-shell.ts host export --config pocket.host.config.ts --out <dir>
 //
 // `check` and `compile` run here: the app contract (pocket.app.json) is read,
@@ -17,6 +18,9 @@
 // (runtime/manifest/system-layers.ts), which writes the JavaScript bundle and
 // the asset pack. Every other command is PocketJS's own and runs in
 // vendor/pocketjs/tools/pocket.ts with the same arguments.
+//
+// `applet` is `compile` for a folder that is not set up: cli/applet.ts links
+// the runtime into it and names the host contract.
 
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -24,6 +28,7 @@ import { checkAppTypes } from "../vendor/pocketjs/framework/compiler/app-check.t
 import { BuildInputs, depfile } from "../vendor/pocketjs/framework/compiler/build-inputs.ts";
 import { runtimeVersionMismatch } from "../vendor/pocketjs/framework/compiler/runtime-packages.ts";
 import { resolveProfile } from "../vendor/pocketjs/tools/profile-resolver.ts";
+import { compileApplet, UsageError } from "./applet.ts";
 import { shellRegistry } from "../runtime/manifest/registry.ts";
 import { readAuthoredManifest } from "../runtime/manifest/load.ts";
 import { canonicalJson } from "../runtime/manifest/plan.ts";
@@ -37,18 +42,17 @@ import { encodePocketPackage } from "../runtime/spec/pocket-package.ts";
 const ROOT = resolve(import.meta.dir, "..");
 /** The pinned PocketJS: the type check reads its declarations from here. */
 const POCKETJS = resolve(ROOT, "vendor/pocketjs");
-/** PocketJS's CLI: every command but check and compile runs in it. */
+/** PocketJS's CLI: every command but this one's own runs in it. */
 const POCKETJS_CLI = resolve(ROOT, "vendor/pocketjs/tools/pocket.ts");
 /** PocketJS's compiler: a resolved plan in, a bundle and an asset pack out. */
 const POCKETJS_COMPILER = resolve(ROOT, "vendor/pocketjs/tools/build.ts");
 
 const USAGE =
   "usage: pocket-shell check|compile [--manifest pocket.app.json] [--target <id|pocket.host.json>] [--host-config FILE] [--project-root DIR]\n" +
-  "       pocket-shell compile [--outdir DIR] [--plan-dir DIR] [--output app.pocket] [--layer MODULE]... [--native] [--depfile FILE] [--compiler-receipt FILE]\n" +
+  "       pocket-shell compile [--outdir DIR] [--plan-dir DIR] [--output app.pocket] [--layer MODULE]... [--native[=auto]] [--depfile FILE] [--compiler-receipt FILE]\n" +
+  "       pocket-shell applet --source DIR --target ID --output app.pocket [--root DIR] [--work DIR] [--no-native]\n" +
   "       pocket-shell <command> [...]   any other command runs PocketJS's CLI (vendor/pocketjs/tools/pocket.ts):\n" +
   "                                      host export, host fetch, build, pack, target, sdk, doctor, catalog, project, status";
-
-class UsageError extends Error {}
 
 /** Run PocketJS's CLI with `argv`, this process's directory and environment,
  *  and end with its exit code. */
@@ -87,8 +91,11 @@ async function run(command: "check" | "compile", argv: string[]): Promise<void> 
   const outputOption = takeOption("output");
   const dependencies = takeOption("depfile");
   const compilerReceipt = takeOption("compiler-receipt");
-  const native = argv.includes("--native");
-  if (native) argv.splice(argv.indexOf("--native"), 1);
+  // `--native=auto`: machine code when the host and the application allow it.
+  const nativeOption = argv.findIndex(value => value === "--native" || value === "--native=auto");
+  const nativeAuto = nativeOption >= 0 && argv[nativeOption] === "--native=auto";
+  let native = nativeOption >= 0;
+  if (native) argv.splice(nativeOption, 1);
   // a product's own system layers, beside the ones the plan gets: repeatable
   const productLayers: string[] = [];
   for (let layer = takeOption("layer"); layer !== undefined; layer = takeOption("layer")) productLayers.push(resolve(layer));
@@ -123,9 +130,16 @@ async function run(command: "check" | "compile", argv: string[]): Promise<void> 
   if (!typeResult.ok) throw new Error(typeResult.diagnostics.filter(item => item.category === "error").map(item => `${item.file ?? "TypeScript"}${item.line ? `:${item.line}:${item.column}` : ""} TS${item.code}: ${item.message}`).join("\n"));
   console.log(`✓ pocket.app.json v2\n✓ ${plan.target.id} satisfies pocket.app.json capabilities\n✓ TypeScript (${typeResult.checkedFiles.length} app module(s))\n✓ ResolvedBuildPlan ${plan.planHash}`);
   if (native) {
-    const { nativeRefusal } = await import("../native/build.ts");
+    const { nativeRefusal, nativeTools } = await import("../native/build.ts");
     const refusal = nativeRefusal(plan.target.id, plan.app.framework, plan.features);
-    if (refusal) throw new Error(`--native: ${refusal}`);
+    if (refusal && !nativeAuto) throw new Error(`--native: ${refusal}`);
+    if (refusal) {
+      console.log(`• No machine code: ${refusal}`);
+      native = false;
+    } else {
+      // A missing tool is known before the minute the rest takes.
+      nativeTools();
+    }
   }
   if (command === "check") return;
 
@@ -206,9 +220,10 @@ if (import.meta.main) {
     console.error(USAGE);
     process.exit(command === undefined ? 1 : 0);
   }
-  if (command !== "check" && command !== "compile") await forward(argv);
+  if (command !== "check" && command !== "compile" && command !== "applet") await forward(argv);
   try {
-    await run(command as "check" | "compile", argv.slice(1));
+    if (command === "applet") await compileApplet(argv.slice(1));
+    else await run(command as "check" | "compile", argv.slice(1));
   } catch (error) {
     console.error(`pocket-shell: ${error instanceof Error ? error.message : String(error)}`);
     if (error instanceof UsageError) console.error(USAGE);

@@ -51,7 +51,7 @@ from it.
 | `--plan-dir DIR` | `.pocket` | The parent of `<host id>/plan.json`, relative to the project root. |
 | `--output FILE` | `<outdir>/<app.output>.pocket` | The package, relative to the project root. |
 | `--layer MODULE` | none | A system layer the compiler adds after the plan's own (`@pocketjs/framework/system-layers`), relative to the current directory; repeatable. |
-| `--native` | off | Adds the UI as machine code of the device's processor ([native/README.md](../native/README.md)). The host contract is the Tab5's; tsn and ESP-IDF's compiler are installed. |
+| `--native` | off | Adds the UI as machine code of the device's processor ([native/README.md](../native/README.md)). The host contract is the Tab5's; tsn and ESP-IDF's compiler are installed. `--native=auto` leaves it out, with the reason on standard output, for a host or an application that cannot have it. |
 | `--depfile FILE` | none | A Make depfile for the package, relative to the project root: the app contract, theme and icon, the host config and host contract, the type-checked modules, the compiler's inputs and the modules of this CLI. |
 | `--compiler-receipt FILE` | none | An existing file added to the depfile's inputs. |
 
@@ -68,9 +68,38 @@ lists the codes.
 `bun vendor/pocketjs/tools/pocket.ts compile --aot --out DIR`, which compiles
 the `app` section of a `pocket.host.config.ts`, not an app contract.
 
+## applet
+
+`applet` compiles an applet's source as its author published it, for one
+device: `check` and `compile` for a folder nobody set up. Pocket Hub runs it
+when an applet is installed from source.
+
+```sh
+bun cli/pocket-shell.ts applet --source DIR --target tab5-home --output app.pocket
+bun cli/pocket-shell.ts applet --root applets --source applets/hn --target 3ds-dev --output hn.pocket
+```
+
+| Option | Default | Value |
+| --- | --- | --- |
+| `--source DIR` | required | The applet's folder, with its `pocket.app.json`. |
+| `--root DIR` | the applet's folder | The tree its imports stay in and `app.entry` is relative to. |
+| `--target ID` | required | The id of a host contract under `devices/`, which a device gives in its link's `hello`. |
+| `--output FILE` | required | The package, relative to the current directory. |
+| `--work DIR` | `<source>/.pocket` | Compiler outputs and the plan. |
+| `--no-native` | off | Leaves machine code out for a device that could run it. |
+
+An applet does not bring its compiler: the one that fits a device is the
+checkout its program was built from. `applet` links that checkout's PocketJS,
+Runtime and Solid into `<root>/node_modules`, and itself at the path of every
+submodule in `.gitmodules` that is Pocket Shell. **It writes into the source
+tree**, so the caller gives a copy. It then runs `compile` with minified code
+and `--native=auto`: machine code where the device loads it and the applet uses
+nothing the device provides to QuickJS alone. A computer without tsn or the
+RISC-V compiler gets an error that names what is missing, before the compile.
+
 ## Forwarded commands
 
-Every command other than `check` and `compile` runs
+Every command other than `check`, `compile` and `applet` runs
 `vendor/pocketjs/tools/pocket.ts` with the same arguments, working directory,
 environment and standard streams, and this CLI exits with that process's exit
 code. PocketJS's commands at the pinned commit are `host export`, `host

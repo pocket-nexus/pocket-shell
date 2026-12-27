@@ -148,8 +148,11 @@ does not count.
 
 **An applet's source is what is distributed; machine code is compiled from it
 on the computer that installs it**, for the host contract of the device that
-computer is paired with. `bun run tab5 --native <applet>` and `pocket-shell
-compile --native` add the UI as section 10 of the package
+computer is paired with. `pocket-shell applet` does that from a folder or a
+repository as its author published it ([cli/README.md](../cli/README.md#applet)),
+and Pocket Hub runs it for `pocket-hub applet install <source>`. `bun run tab5
+--native <applet>` and `pocket-shell compile --native` do it from a checkout
+that is set up. Each adds the UI as section 10 of the package
 ([native/README.md](../native/README.md)), after the source and the bundle
 have passed the rules above. The rules and budgets do not change with it: the
 budget is the bundle's, and the same bundle is in the package as bytecode. The

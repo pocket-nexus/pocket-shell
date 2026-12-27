@@ -51,22 +51,33 @@ function run(command: string[], options: { cwd?: string; env?: Record<string, st
   return child.stdout.toString();
 }
 
-function toolchain(): string {
+function gcc(): string | undefined {
   const named = process.env.POCKET_NATIVE_CC ?? Bun.which("riscv32-esp-elf-gcc");
   if (named) return named;
   const versions = join(homedir(), ".espressif/tools/riscv32-esp-elf");
   const latest = existsSync(versions) ? readdirSync(versions).filter((name) => name.startsWith("esp-")).sort().at(-1) : undefined;
-  if (!latest) throw new Error("native: riscv32-esp-elf-gcc is not installed; run ESP-IDF's install.sh or set POCKET_NATIVE_CC");
-  return join(versions, latest, "riscv32-esp-elf/bin/riscv32-esp-elf-gcc");
+  return latest && join(versions, latest, "riscv32-esp-elf/bin/riscv32-esp-elf-gcc");
+}
+
+/** The two programs machine code needs beside this checkout. Throws with every
+ *  one that is missing. */
+export function nativeTools(): { tsn: string; cc: string } {
+  const tsn = process.env.TSN_BIN ?? Bun.which("tsn") ?? join(homedir(), ".local/bin/tsn");
+  const found = existsSync(tsn) ? run([tsn, "--version"], { env: QUIET }).trim() : "none";
+  const cc = gcc();
+  const missing = [
+    ...(found === `tsn ${TSN_VERSION}` ? [] : [`tsn ${TSN_VERSION} is required, found ${found} (https://github.com/typenoon/tsn/releases/tag/v${TSN_VERSION}; TSN_BIN and TSN_HOME name another place)`]),
+    ...(cc && existsSync(cc) ? [] : [`riscv32-esp-elf-gcc is required, found ${cc ?? "none"} (ESP-IDF's \`install.sh esp32p4\` installs it; POCKET_NATIVE_CC names another place)`]),
+  ];
+  if (missing.length) throw new Error(`machine code for the device cannot be compiled on this computer:\n${missing.map((line) => `  ${line}`).join("\n")}`);
+  return { tsn, cc: cc! };
 }
 
 /** tsn's runtime headers with the console port applied, and its library with
  *  host.ts as node:wasi, where tsn accepts native declarations. */
 export function prepareTsn(work: string): { tsn: string; rt: string; lib: string } {
-  const tsn = process.env.TSN_BIN ?? Bun.which("tsn") ?? join(homedir(), ".local/bin/tsn");
+  const { tsn } = nativeTools();
   const home = process.env.TSN_HOME ?? join(homedir(), ".tsn");
-  const version = existsSync(tsn) ? run([tsn, "--version"], { env: QUIET }).trim() : "none";
-  if (version !== `tsn ${TSN_VERSION}`) throw new Error(`native: tsn ${TSN_VERSION} is required, found ${version}`);
   const patch = join(HERE, `tsn/tsn-${TSN_VERSION}.patch`);
   const rt = join(work, "tsn/rt"), lib = join(work, "tsn/lib"), stamp = join(work, "tsn/stamp");
   const key = Bun.hash(readFileSync(patch)).toString(16);
@@ -185,7 +196,7 @@ export async function compileNative(options: NativeOptions): Promise<NativeImage
   const work = resolve(options.work);
   mkdirSync(work, { recursive: true });
   const { tsn, rt, lib } = prepareTsn(work);
-  const cc = toolchain();
+  const cc = nativeTools().cc;
 
   writeFileSync(join(work, "app.ts"), `${readFileSync(join(HERE, "module/prelude.ts"), "utf8")}\n${bundleText(options.javaScript)}\n`);
   run([tsn, "build", "app.ts"], { cwd: work, env: { ...QUIET, TSN_LIB: lib, TSN_OUT: join(work, "app.raw.c"), TSN_NO_TYPECHECK: "1" } });
