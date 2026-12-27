@@ -46,8 +46,7 @@ wall clock from SNTP. The build compiles Pocket Shell
 with `pocket.host.config.ts`, embeds it as the
 launcher and boots one runtime per app; SELECT from the home control returns
 to the launcher. The build also compiles the apps that
-`POCKETJS_TAB5_BUNDLED_APPS` lists (default
-`apps/tab5-demo;apps/unit-swap`)
+`POCKETJS_TAB5_BUNDLED_APPS` lists (none by default)
 and embeds them; `pocketjs_system_start` admits each once and serves it from
 flash as an installed app, so a bundled app is never copied to the card or
 into PSRAM. `POCKETJS_TAB5_BUNDLED_PACKAGES` lists prebuilt packages
@@ -207,11 +206,9 @@ into `.rodata` as `pocketjs_package_<name>`. PocketJS's
 (`host export`). With `POCKETJS_RUST_FROM_SOURCE=ON` (the default here),
 builds need a Rust toolchain with the `riscv32imafc-unknown-none-elf` target
 and run Cargo through `tools/cargo` (`POCKETJS_CARGO`), which compiles
-PocketJS's software rasterizer at opt-level 2 in one codegen unit; at
-PocketJS's own settings the image is 34 KiB larger than its partition. The
-image with Pocket Shell and the two bundled apps is 7.9 MiB of the 8 MiB
-`factory` partition. `-DPOCKETJS_TAB5_BUNDLED_APPS=` builds without
-them. `partitions.csv` lays the 16 MiB flash out as `nvs`, `phy_init`, the
+PocketJS's software rasterizer smaller, at opt-level 2 in one codegen unit. The
+image with Pocket Shell is 6 MiB of the 8 MiB `factory` partition.
+`partitions.csv` lays the 16 MiB flash out as `nvs`, `phy_init`, the
 8 MiB `factory` app, the 5.5 MiB `fonts` partition at 0x810000 (the system
 font, below), the 1.9 MiB `apps` data partition at 0xD90000 (installed
 packages, 64 KiB pages) and the 512 KiB `storage` partition at 0xF80000,

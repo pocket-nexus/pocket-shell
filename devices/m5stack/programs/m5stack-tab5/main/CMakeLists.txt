@@ -51,8 +51,10 @@ endif()
 # Local apps the firmware installs at boot (pocket_system's bundled
 # packages): each entry is an app directory below devices/m5stack,
 # compiled against the same host config as the launcher. tab5_bundled.c
-# lists them for main.c.
-set(POCKETJS_TAB5_BUNDLED_APPS "apps/tab5-demo;apps/unit-swap" CACHE STRING "App directories below devices/m5stack to install at boot")
+# lists them for main.c. None by default: at density 2 the demo and Unit Swap
+# are 3 to 4 MB each, more than the factory partition has beside the launcher,
+# so a paired Hub installs them like any applet.
+set(POCKETJS_TAB5_BUNDLED_APPS "" CACHE STRING "App directories below devices/m5stack to install at boot")
 set(bundled_includes "")
 set(bundled_entries "")
 set(bundled_count 0)

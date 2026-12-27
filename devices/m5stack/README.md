@@ -52,9 +52,8 @@ idf.py build
 idf.py -p <port> flash monitor
 ```
 
-The firmware embeds this directory's apps (`apps/tab5-demo`,
-`apps/unit-swap`) and installs them at boot, so Pocket Shell lists them without
-a computer. The applets install beside them from a paired computer's
+The firmware holds Pocket Shell. The apps of this directory (`apps/tab5-demo`,
+`apps/unit-swap`) and the applets install from a paired computer's
 Hub over Pocket Link 2 (Pocket Shell `docs/POCKET-LINK.md`); the Mac icon on the
 home screen lists what that Hub offers. The home ball returns to Pocket
 Shell.
@@ -106,9 +105,8 @@ repository root compiles them from a checkout of pocket-nexus/applets
 (`POCKET_APPLETS_ROOT`, default `../applets` beside this repository) against
 this host config into `dist/tab5/`;
 `-DPOCKETJS_TAB5_BUNDLED_PACKAGES="<a.pocket>;<b.pocket>"`
-embeds packages in the firmware image, served from flash like the bundled
-apps (the `factory` partition has room for about 2.7 MiB of them beside Pocket
-Shell when `POCKETJS_TAB5_BUNDLED_APPS` is empty), and `bun
+embeds packages in the firmware image, served from flash (the `factory`
+partition has room for about 2 MiB of them beside Pocket Shell), and `bun
 tools/apps-partition.ts <out.bin> <package.pocket>… --flash <port>` writes
 packages onto the 1.9 MiB `apps` partition as installs would, where a paired
 Mac can replace or remove them.
