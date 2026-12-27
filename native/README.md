@@ -23,7 +23,8 @@ telemetry is switched off.
 
 | Step | Code |
 | --- | --- |
-| Refuse a host that loads no machine code, and an application that uses a capability of `realm.h` | `build.ts` |
+| Refuse a host that loads no machine code, an application of another framework than Solid, and one that uses a capability of `realm.h` | `build.ts` |
+| Hide the names tsn's Node library puts on the global object, which a QuickJS guest lacks | `build.ts`, `bundleText` |
 | Put `module/prelude.ts` in front of the compiled UI bundle: `ui`, the asset pack and the worker's channels as the bundle expects them on `globalThis` | `build.ts` |
 | Translate the text to C | `tsn build` |
 | Make the C a unit of a module: its `main` becomes a function that returns, and the cells of a closure become 64-bit words | `build.ts`, `moduleUnit` |
@@ -98,8 +99,21 @@ here, is layout and drawing, which machine code does not change. A minor
 collection takes about 12 ms and a major one 77 to 137 ms, in one frame. The
 build adds 19 s (Apple M3 Max, 8 jobs).
 
+## Applications
+
+Of the applets in pocket-nexus/applets on 2026-12-27, seven compile: Discord,
+GitHub, Hacker News, Home Assistant, Maps, Weather and X (images of 2.3 to
+3.4 MiB). YouTube, Podcasts, Notes, Camera and Photos use a capability of
+`realm.h` and are refused. The seven ran in an emulator on their sample data
+beside the bundle in PocketJS's simulator, two random sessions of 2,000 frames
+each. Five made the same operations. GitHub and Maps differed where they show
+the text of an engine's own error, and Maps in the last digits of a latitude.
+Only Lody has run on a device.
+
 ## Limits
 
+- The text of an engine's error (`TypeError`, a JSON syntax error) is tsn's,
+  not QuickJS's.
 - The launcher runs as bytecode: it installs, pairs and joins networks through
   objects of its realm.
 - One native UI is loaded at a time, the running application's.

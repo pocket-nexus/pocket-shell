@@ -11,6 +11,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { availableParallelism, homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
+import ts from "../vendor/pocketjs/node_modules/typescript/lib/typescript.js";
 import { POCKET_SECTION, type PocketPackageVariant } from "../runtime/spec/pocket-package.ts";
 import { encodeImage, type NativeImage } from "./image.ts";
 
@@ -33,10 +34,12 @@ export interface NativeOptions {
   readonly nurseryBytes?: number;
 }
 
-/** Why the application of a plan with `features` cannot run as machine code
- *  on `host`, or undefined. The device's program refuses the same features. */
-export function nativeRefusal(host: string, features: Readonly<Record<string, boolean>>): string | undefined {
+/** Why the application of a plan cannot run as machine code on `host`, or
+ *  undefined. The device's program refuses the same features. The other UI
+ *  frameworks mount timers a QuickJS realm lacks, which tsn has. */
+export function nativeRefusal(host: string, framework: string, features: Readonly<Record<string, boolean>>): string | undefined {
   if (!NATIVE_HOSTS.has(host)) return `${host} loads no machine code; hosts that do: ${[...NATIVE_HOSTS].join(", ")}`;
+  if (framework !== "solid") return `the application's framework is ${framework}; machine code is compiled from solid applications`;
   const realm = new Set([...readFileSync(join(HERE, "realm.h"), "utf8").matchAll(/^\s*X\("([\w.]+)"\)/gm)].map((match) => match[1]!));
   const used = Object.keys(features).filter((feature) => features[feature] && realm.has(feature));
   return used.length ? `the application uses ${used.join(", ")}, which the device provides to QuickJS alone` : undefined;
@@ -83,24 +86,72 @@ function prepareTsn(work: string): { tsn: string; rt: string; lib: string } {
 
 const QUIET = { TSN_NO_TELEMETRY: "1", DO_NOT_TRACK: "1" };
 
-/** tsn's checker refuses `typeof {...}`, which the minifier leaves where a
- *  constant was inlined; the value is "object". */
-export function foldTypeofLiterals(source: string): string {
-  let out = "", from = 0;
-  for (const match of source.matchAll(/\btypeof\s*\{/g)) {
-    if (match.index < from) continue;
-    let at = match.index + match[0].length, depth = 1;
-    for (let quote = ""; depth > 0 && at < source.length; at++) {
-      const c = source[at]!;
-      if (quote) { if (c === "\\") at++; else if (c === quote) quote = ""; }
-      else if (c === '"' || c === "'" || c === "`") quote = c;
-      else if (c === "{") depth++;
-      else if (c === "}") depth--;
+/** What tsn, which follows Node, has on the global object and the realm of a
+ *  QuickJS guest does not. */
+const NODE_GLOBALS = `AbortController AbortSignal AsyncDisposableStack Blob BroadcastChannel Buffer ByteLengthQueuingStrategy
+  CloseEvent CompressionStream CountQueuingStrategy Crypto CryptoKey CustomEvent DecompressionStream DisposableStack Event
+  EventSource EventTarget File FormData Headers Intl MessageChannel MessageEvent MessagePort Navigator Performance
+  PerformanceEntry PerformanceMark PerformanceMeasure PerformanceObserver PerformanceObserverEntryList
+  PerformanceResourceTiming ReadableByteStreamController ReadableStream ReadableStreamBYOBReader ReadableStreamBYOBRequest
+  ReadableStreamDefaultController ReadableStreamDefaultReader Request Response SubtleCrypto SuppressedError TextDecoder
+  TextDecoderStream TextEncoder TextEncoderStream TransformStream TransformStreamDefaultController URL URLPattern
+  URLSearchParams WebAssembly WebSocket WritableStream WritableStreamDefaultController WritableStreamDefaultWriter atob btoa
+  clearImmediate clearInterval clearTimeout crypto exports fetch global module navigator process require setImmediate
+  setInterval setTimeout structuredClone`.split(/\s+/);
+
+const NODE_GLOBAL = new RegExp(`(?<![\\w$\\\\])(?:${NODE_GLOBALS.join("|")})(?![\\w$])`, "g");
+
+/** The bundle as tsn takes it, after declarations for the module's top level.
+ *
+ *  - The names of Node's globals are hidden, the bundle's own functions of
+ *    such a name included: they are undefined as in QuickJS.
+ *  - tsn compiles its Node library for `fetch`, `Request` and others as soon
+ *    as a string or a property has the word, a label on the screen included.
+ *    Such a word is written in two parts, which join to the same value.
+ *  - tsn's checker refuses `typeof {...}`, which the minifier leaves where a
+ *    constant was inlined; the value is "object". */
+export function bundleText(source: string): string {
+  const file = ts.createSourceFile("bundle.js", source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.JS);
+  const edits: { start: number; end: number; text: string }[] = [];
+  const insert = (at: number, text: string) => edits.push({ start: at, end: at, text });
+  const visit = (node: ts.Node): void => {
+    if (ts.isTypeOfExpression(node) && ts.isObjectLiteralExpression(node.expression)) {
+      edits.push({ start: node.getStart(file), end: node.end, text: ' "object" ' });
+      return;
     }
-    out += `${source.slice(from, match.index)} "object" `;
-    from = at;
+    if (ts.isTaggedTemplateExpression(node)) {
+      // The tag may read the text as it is written.
+      visit(node.tag);
+      if (ts.isTemplateExpression(node.template)) for (const span of node.template.templateSpans) visit(span.expression);
+      return;
+    }
+    if (ts.isTemplateLiteralToken(node) || ts.isStringLiteral(node)) {
+      const start = node.getStart(file), template = !ts.isStringLiteral(node);
+      const words = [...source.slice(start, node.end).matchAll(NODE_GLOBAL)];
+      if (words.length === 0) return;
+      if (!template && (ts.isExpressionStatement(node.parent) || (ts.isPropertyName(node) && "name" in node.parent && node.parent.name === node))) return;
+      if (!template) insert(start, "(");
+      for (const { index } of words) insert(start + index + 1, template ? '${""}' : `${source[start]}+${source[start]}`);
+      if (!template) insert(node.end, ")");
+      return;
+    }
+    if (ts.isPropertyAccessExpression(node) && NODE_GLOBALS.includes(node.name.text)) {
+      visit(node.expression);
+      const { text } = node.name;
+      edits.push({ start: node.expression.end, end: node.end, text: `${node.questionDotToken ? "?." : ""}["${text[0]}"+"${text.slice(1)}"]` });
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  let text = "", from = 0;
+  for (const edit of edits) {
+    text += source.slice(from, edit.start) + edit.text;
+    from = edit.end;
   }
-  return out + source.slice(from);
+  text += source.slice(from);
+  const named = [...new Set([...text.matchAll(NODE_GLOBAL)].map((match) => match[0]))].sort();
+  return named.length ? `const ${named.map((name) => `${name}: any = undefined`).join(", ")};\n${text}` : text;
 }
 
 /** The C that tsn writes for this machine, as a unit of a module: main
@@ -122,6 +173,9 @@ export function moduleUnit(c: string): string {
   // value: the array becomes one of 64-bit words.
   c = c.replace(/\bTsnV \*C_\[(\d+)\];/g, "TsnV C_[$1];")
     .replace(/\bC_\[(\d+)\] = (\(TsnV \*\)\(uintptr_t\))?(v\d+)\b/g, (_, i, value, name) => `C_[${i}] = ${value ? "" : "(uintptr_t)"}${name}`);
+  // The address of an object is no constant of 64 bits here: a global that
+  // starts as one is set before the program runs.
+  c = c.replace(/^static TsnV (g_\w+) = (\(\(uint64_t\)\(uintptr_t\)&.*\));$/gm, "static TsnV $1;\n__attribute__((constructor)) static void init_$1(void) { $1 = $2; }");
   const end = c.lastIndexOf("  return tsn2_exit();\n}");
   if (end < 0) throw new Error("native: tsn's C has no end of main()");
   return `${c.slice(0, end)}  tsn2_ticks_and_rejections();\n  if (tsn2_pend) tsn2_uncaught();\n  return 0;\n}\n`;
@@ -133,7 +187,7 @@ export async function compileNative(options: NativeOptions): Promise<NativeImage
   const { tsn, rt, lib } = prepareTsn(work);
   const cc = toolchain();
 
-  writeFileSync(join(work, "app.ts"), `${readFileSync(join(HERE, "module/prelude.ts"), "utf8")}\n${foldTypeofLiterals(options.javaScript)}\n`);
+  writeFileSync(join(work, "app.ts"), `${readFileSync(join(HERE, "module/prelude.ts"), "utf8")}\n${bundleText(options.javaScript)}\n`);
   run([tsn, "build", "app.ts"], { cwd: work, env: { ...QUIET, TSN_LIB: lib, TSN_OUT: join(work, "app.raw.c"), TSN_NO_TYPECHECK: "1" } });
   writeFileSync(join(work, "app.c"), moduleUnit(readFileSync(join(work, "app.raw.c"), "utf8")));
 

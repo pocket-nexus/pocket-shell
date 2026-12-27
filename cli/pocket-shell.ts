@@ -124,7 +124,7 @@ async function run(command: "check" | "compile", argv: string[]): Promise<void> 
   console.log(`✓ pocket.app.json v2\n✓ ${plan.target.id} satisfies pocket.app.json capabilities\n✓ TypeScript (${typeResult.checkedFiles.length} app module(s))\n✓ ResolvedBuildPlan ${plan.planHash}`);
   if (native) {
     const { nativeRefusal } = await import("../native/build.ts");
-    const refusal = nativeRefusal(plan.target.id, plan.features);
+    const refusal = nativeRefusal(plan.target.id, plan.app.framework, plan.features);
     if (refusal) throw new Error(`--native: ${refusal}`);
   }
   if (command === "check") return;

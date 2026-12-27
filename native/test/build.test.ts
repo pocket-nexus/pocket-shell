@@ -8,11 +8,12 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { POCKET_SECTION, type PocketPackageVariant } from "../../runtime/spec/pocket-package.ts";
-import { compileNative, foldTypeofLiterals, moduleUnit, nativeRefusal, withNative } from "../build.ts";
+import { bundleText, compileNative, moduleUnit, nativeRefusal, withNative } from "../build.ts";
 
 const MAIN = `#include "tsn2_node.h"
 #define TSN2_NET 1
 static TsnV f(void) __attribute__((section("__DATA,tsn2_fns")));
+static TsnV g_1a = ((uint64_t)(uintptr_t)&so_2b.hc + (TSN2_OBJ << 48));
 static TsnV f(void) {
   TsnV *C_[2];
   v3 = (C_[0] = (TsnV *)(uintptr_t)v0, C_[1] = v12, tsn2_closure_u(e, 2, C_));
@@ -25,9 +26,23 @@ __attribute__((hot)) int main(int argc, char **argv) {
 `;
 
 test("typeof of an object literal becomes its value", () => {
-  expect(foldTypeofLiterals('if(typeof{a:"}",b:{c:1}}=="object")typeof x;')).toBe('if( "object" =="object")typeof x;');
-  expect(foldTypeofLiterals("typeof { a: `{`, b: '\\'}' } + typeof\n{}")).toBe(' "object"  +  "object" ');
-  expect(foldTypeofLiterals("typeof value")).toBe("typeof value");
+  expect(bundleText('if(typeof{a:"}",b:{c:1}}=="object")typeof x;')).toBe('if( "object" =="object")typeof x;');
+  expect(bundleText("x = typeof { a: `{`, b: '\\'}' } + typeof\n{};")).toBe('x =  "object"  +  "object" ;');
+});
+
+test("the globals of Node that QuickJS lacks are hidden", () => {
+  expect(bundleText("(()=>{function fetch(){}typeof process;queueMicrotask(f);$URL;performance.now()})()")).toBe(
+    "const fetch: any = undefined, process: any = undefined;\n(()=>{function fetch(){}typeof process;queueMicrotask(f);$URL;performance.now()})()");
+  expect(bundleText("ui.setText(1,'prefetch')")).toBe("ui.setText(1,'prefetch')");
+});
+
+test("words and properties of those names keep their value in two parts", () => {
+  const source = `((o)=>["No Response, 'Request'".length, '/fetch', 1+"fetch", \`/fetch?url=\${"File"}&fetch\`, "\\fetch", o.fetch, o?.Response, {"Headers":1,Event:2}, String.raw\`fetch \${1} fetch\`])({fetch:7,Response:8})`;
+  const text = bundleText(source);
+  const program = text.slice(text.indexOf("\n") + 1);
+  expect(program).toContain(`("No R"+"esponse, 'R"+"equest'").length, ('/f'+'etch'), 1+("f"+"etch"), \`/f\${""}etch?url=\${("F"+"ile")}&f\${""}etch\``);
+  expect(program).toContain('o["f"+"etch"], o?.["R"+"esponse"]');
+  expect((0, eval)(program)).toEqual((0, eval)(source));
 });
 
 test("tsn's C becomes a unit of a module", () => {
@@ -38,15 +53,17 @@ test("tsn's C becomes a unit of a module", () => {
   // A closure's cells hold 64-bit values, whichever way a slot was captured.
   expect(c).toContain("TsnV C_[2];");
   expect(c).toContain("(C_[0] = v0, C_[1] = (uintptr_t)v12, ");
+  expect(c).toContain("static TsnV g_1a;\n__attribute__((constructor)) static void init_g_1a(void) { g_1a = ((uint64_t)(uintptr_t)&so_2b.hc + (TSN2_OBJ << 48)); }");
   expect(c).toContain("int aot_start(int argc, char **argv, void *stack) {\n  tsn2_gc_stack_base(stack);");
   expect(c).toEndWith("  if (tsn2_pend) tsn2_uncaught();\n  return 0;\n}\n");
   expect(() => moduleUnit("int other(void) {}")).toThrow("tsn's C has no single");
 });
 
 test("an application of another host or of a QuickJS realm's objects is refused", () => {
-  expect(nativeRefusal("tab5-home", { "net.http": true, "data.fs": false })).toBeUndefined();
-  expect(nativeRefusal("tab5-home", { "net.http": true, "data.fs": true, "camera.qr": true })).toContain("data.fs, camera.qr");
-  expect(nativeRefusal("3ds-dev", {})).toContain("3ds-dev loads no machine code");
+  expect(nativeRefusal("tab5-home", "solid", { "net.http": true, "data.fs": false })).toBeUndefined();
+  expect(nativeRefusal("tab5-home", "solid", { "net.http": true, "data.fs": true, "camera.qr": true })).toContain("data.fs, camera.qr");
+  expect(nativeRefusal("3ds-dev", "solid", {})).toContain("3ds-dev loads no machine code");
+  expect(nativeRefusal("tab5-home", "vue-vapor", {})).toContain("framework is vue-vapor");
 });
 
 test("the section goes beside the bundle, once", () => {
