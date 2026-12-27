@@ -116,6 +116,12 @@ static const char *TAG = "pocketjs_tab5";
 #define TAB5_WORKER_PRIORITY 3U
 #define TAB5_HTTP_PRIORITY 2U
 #define TAB5_MQTT_PRIORITY 2U
+/* The reader of the touch controller: milliseconds between two reads. Its
+ * work is short and waits on the bus, so it runs above the render lane. */
+#define TAB5_TOUCH_PERIOD_MS 8U
+#define TAB5_GT911_PERIOD_MS 16U
+#define TAB5_TOUCH_PRIORITY 6U
+#define TAB5_TOUCH_STACK 4096U
 /* The reader of rare characters (pocket_fonts), and its file on the card. */
 #define TAB5_FONTS_PRIORITY 2U
 #define TAB5_FONTS_FILE "/fonts/extension.pack"
@@ -160,8 +166,19 @@ typedef struct {
   pocket_worker_ui *worker_ui;
 } tab5_guest_t;
 
+/* What the panel's controller last reported, from its own task to the frame. */
+typedef struct {
+  esp_lcd_touch_point_data_t points[TAB5_MAX_CONTACTS];
+  uint8_t count;
+  bool failed;
+} tab5_touch_sample_t;
+
 typedef struct {
   esp_lcd_touch_handle_t touch;
+  portMUX_TYPE touch_lock;
+  tab5_touch_sample_t touch_sample;
+  /* A frame has read the sample. */
+  bool touch_seen;
   uint16_t *framebuffers[2];
   pocket_display_esp_dpi *display;
   tab5_blank_t blank;
@@ -415,6 +432,34 @@ static void track_points(tab5_host_t *host, esp_lcd_touch_point_data_t *points,
   host->tracked_count = count;
 }
 
+/* The controller answers over I2C in a millisecond and a half, so a task on
+ * core 1 reads it and a frame takes the last sample. A finger that lands or
+ * lifts between two frames is held back until a frame has seen what came
+ * before it: a tap shorter than a frame still presses and releases. A
+ * GT911 keeps a report until it is read and answers "none" to a read that
+ * comes before the next one, so it is read more slowly than it reports. */
+static void touch_task(void *context) {
+  tab5_host_t *host = context;
+  const TickType_t period = pdMS_TO_TICKS(
+      host->touch->get_track_id ? TAB5_GT911_PERIOD_MS : TAB5_TOUCH_PERIOD_MS);
+  TickType_t due = xTaskGetTickCount();
+  for (;;) {
+    tab5_touch_sample_t sample = {0};
+    sample.failed =
+        esp_lcd_touch_read_data(host->touch) != ESP_OK ||
+        esp_lcd_touch_get_data(host->touch, sample.points, &sample.count,
+                               TAB5_MAX_CONTACTS) != ESP_OK;
+    portENTER_CRITICAL(&host->touch_lock);
+    if (host->touch_seen || sample.failed ||
+        (sample.count != 0U) == (host->touch_sample.count != 0U)) {
+      host->touch_sample = sample;
+      host->touch_seen = false;
+    }
+    portEXIT_CRITICAL(&host->touch_lock);
+    xTaskDelayUntil(&due, period);
+  }
+}
+
 /* Contacts on the picture in logical pixels; a contact that lands on the
  * ball is the ball's until it lifts, never the picture's: a tap sends
  * SELECT on release, a finger that moves at once drags the ball, one that
@@ -426,11 +471,13 @@ static int32_t input_poll(void *context, pocket_input_frame_builder *builder) {
   if (!host || !builder || builder->struct_size < sizeof(*builder) ||
       !builder->append)
     return POCKET_STATUS_INVALID;
-  esp_lcd_touch_point_data_t points[TAB5_MAX_CONTACTS];
-  uint8_t count = 0;
-  const bool read = esp_lcd_touch_read_data(host->touch) == ESP_OK &&
-                    esp_lcd_touch_get_data(host->touch, points, &count,
-                                           TAB5_MAX_CONTACTS) == ESP_OK;
+  portENTER_CRITICAL(&host->touch_lock);
+  tab5_touch_sample_t sample = host->touch_sample;
+  host->touch_seen = true;
+  portEXIT_CRITICAL(&host->touch_lock);
+  esp_lcd_touch_point_data_t *points = sample.points;
+  uint8_t count = sample.count;
+  const bool read = !sample.failed;
   pocket_contact contacts[TAB5_MAX_CONTACTS];
   pocket_cancelled_contact cancelled[TAB5_MAX_CONTACTS];
   size_t contact_count = 0;
@@ -754,6 +801,12 @@ static void start_panel(tab5_host_t *host) {
   ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(lcd.panel, true));
   ESP_ERROR_CHECK(bsp_display_backlight_on());
   ESP_ERROR_CHECK(bsp_touch_new(NULL, &host->touch));
+  portMUX_INITIALIZE(&host->touch_lock);
+  host->touch_seen = true;
+  const BaseType_t touching = xTaskCreatePinnedToCoreWithCaps(
+      touch_task, "tab5_touch", TAB5_TOUCH_STACK, host, TAB5_TOUCH_PRIORITY,
+      NULL, 1, MALLOC_CAP_SPIRAM);
+  assert(touching == pdPASS);
   tab5_keyboard_start();
   host->ball_contact = -1;
 }
@@ -1544,7 +1597,9 @@ static void run_app(void *unused) {
   host.ppa_config = (pocket_ppa_config){
       .struct_size = sizeof(pocket_ppa_config),
       .scale = picture->raster_density,
-      .min_fill_pixels = 1024,
+      /* A strip lies in internal memory, where the processor fills all of it in
+         less time than one PPA transaction takes to start and be waited for. */
+      .min_fill_pixels = UINT32_MAX,
       .min_blend_pixels = 256,
       .min_srm_pixels = 256,
       .mask_budget = strip_budget / 2U,
