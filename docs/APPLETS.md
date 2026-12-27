@@ -49,7 +49,7 @@ check` (`test/applets.test.ts`).
 | One touch surface that admits **320×240** logical: `app.surfaces.auxiliary` is `fixed` at 320×240, or `adaptive` with a `{min, max}` range holding 320×240; `display.auxiliary` and `input.touch.auxiliary` are required | The surface is the unit every launcher host presents: the 3DS touch screen (320×240), the M5Stack Tab5's landscape surface (640×360 logical on its 1280×720 panel), an Omarchy Pocket window, a browser frame. An adaptive applet reads the size the host chose with `auxiliaryViewport()` (`@pocketjs/framework/display`) and lays out for it. The primary display belongs to the system (the agent's stage on the 3DS). |
 | `system.agent` is enhanced | The overlay is added to every applet, so the agent can summon over it, read it and act in it. |
 | Capabilities come from an allowlist: text, buttons, left stick, the surface and touch, a pointer and its wheel (`input.pointer`, `input.scroll`), `net.http`, `ui.physics`, `audio.pcm`, `media.playback`, `data.fs`, `system.agent`, and `camera.*` | Pairing, Wi-Fi, offload workers and launcher control act for the whole console and stay with the launcher. An allowlist, not a denylist: a new capability is unavailable to applets until it is added here. |
-| `framework` is `solid`; no `model: "rust"`; no `app.companions` | One UI toolkit the agent's text capture and played input know; no native code; companion work goes through declared services. |
+| `framework` is `solid`; no `model: "rust"`; no `app.companions` | One UI toolkit the agent's text capture and played input know; an applet is written in TypeScript, and machine code is compiled from that source ([Source and machine code](#source-and-machine-code)); companion work goes through declared services. |
 | At most one presentation, the **full screen**: `entry` is `app.entry`, `modality` is `{screens: 1, touch: "none", buttons: true}`, no `surfaces`, no `output`. With it, `app.modality` is `{touch: "auxiliary"}`, `display.auxiliary` and `input.touch.auxiliary` move to `enhances`, and `input.buttons` is required | A device with one screen and no touch (the PSP, 480×272) runs the same program on its whole screen with its buttons. The baseline keeps serving the touch surface on dual-screen hosts. One entry means one program: the layout follows the surface size and the input follows the modality, never a second code path per device. The PSP host runs no worker yet, so an applet with `domains.worker` does not resolve for it. |
 | `title` at most **24** characters | The title is the springboard label and the name the agent launches the applet by. |
 | `services` needs `net.http` | A companion service is an HTTP destination of the applet's worker, and the capability admits the worker's `io.http` resource. |
@@ -143,6 +143,21 @@ does not count.
 | --- | --- | --- |
 | Guest bundle (`<output>.js`) | **640 KiB** | 315 KiB (Camera) to 502 KiB (GitHub), built with PocketJS 0.16.0 |
 | Pak (`<output>.pak`) | **3 MiB** | 174 KiB (Camera) to 479 KiB (Notes), built with PocketJS 0.16.0; 2.33 MB for Pocket Nexus (PocketJS `apps/nexus`) |
+
+## Source and machine code
+
+**An applet's source is what is distributed; machine code is compiled from it
+on the computer that installs it**, for the host contract of the device that
+computer is paired with. `bun run tab5 --native <applet>` and `pocket-shell
+compile --native` add the UI as section 10 of the package
+([native/README.md](../native/README.md)), after the source and the bundle
+have passed the rules above. The rules and budgets do not change with it: the
+budget is the bundle's, and the same bundle is in the package as bytecode. The
+device compiles nothing.
+
+Machine code has the rights of the firmware, and no signature covers it yet. A
+package with a native section is for the owner's devices: the applet store's
+packages have none.
 
 ## One program on two surfaces
 

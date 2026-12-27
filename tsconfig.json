@@ -76,6 +76,8 @@
     "devices/3ds",
     "devices/services",
     "devices/psp",
+    "native/*.ts",
+    "native/test",
     "ui"
   ]
 }

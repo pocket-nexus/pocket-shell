@@ -33,6 +33,7 @@ all of them and writes one package with one variant.
 | Check an applet's sources and bundle sizes | `runtime/package/applet-check.ts` |
 | Assemble the variant's sections | `runtime/package/pocket-pack.ts` |
 | Compile sections 6 and 9 when the host contract names `bytecode.engine` | `runtime/package/bytecode.ts`, PocketJS `tools/quickjs-bytecode.ts` |
+| With `--native`, compile section 10 from the bundle | `native/build.ts` |
 | Encode the `.pocket` file | `runtime/spec/pocket-package.ts` |
 
 **The plan file is the interface to PocketJS's compiler.** The compiler
@@ -50,11 +51,12 @@ from it.
 | `--plan-dir DIR` | `.pocket` | The parent of `<host id>/plan.json`, relative to the project root. |
 | `--output FILE` | `<outdir>/<app.output>.pocket` | The package, relative to the project root. |
 | `--layer MODULE` | none | A system layer the compiler adds after the plan's own (`@pocketjs/framework/system-layers`), relative to the current directory; repeatable. |
+| `--native` | off | Adds the UI as machine code of the device's processor ([native/README.md](../native/README.md)). The host contract is the Tab5's; tsn and ESP-IDF's compiler are installed. |
 | `--depfile FILE` | none | A Make depfile for the package, relative to the project root: the app contract, theme and icon, the host config and host contract, the type-checked modules, the compiler's inputs and the modules of this CLI. |
 | `--compiler-receipt FILE` | none | An existing file added to the depfile's inputs. |
 
 An option takes its value as `--name value` or `--name=value`. `check` reads
-the first four options.
+the first four options and `--native`, which it refuses as `compile` does.
 
 **Exit code 0 means the command completed; 1 means it stopped**, with the
 reason on standard error after `pocket-shell: `. A contract the host contract

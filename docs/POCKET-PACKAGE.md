@@ -45,6 +45,13 @@ payloads, so **a variant maps onto a bundle section for section**:
 | 7 | the ESP-IDF host-input record | hostInputs |
 | 8 | the worker bundle, NUL-terminated | workerJs |
 | 9 | the worker bundle as QuickJS bytecode | workerBytecode |
+| 10 | the UI bundle as machine code of the target's processor, an image of `native/abi.h` | none |
+
+**Section 10 accompanies 3 or 6 and never replaces them.** A program that
+loads images (the Tab5's) runs it when it can and the bundle otherwise; every
+other program ignores it as a section of unknown kind. `pocket-shell compile
+--native` writes it on the computer that installs the package
+([native/README.md](../native/README.md)); published packages have none.
 
 The PSP program embeds its guests as bundles: `shells/3ds/scripts/psp.ts`
 writes each admitted variant's sections into a `.pkb`

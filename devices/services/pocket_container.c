@@ -186,6 +186,7 @@ bool pocket_container_variant(const PocketContainer *container, uint32_t index,
     case POCKET_CONTAINER_WORKER_BYTECODE:
       out->sections.worker_bytecode_offset = offset, out->sections.worker_bytecode_length = size;
       break;
+    case POCKET_CONTAINER_NATIVE: out->native_offset = offset, out->native_length = size; break;
     default: break; /* unknown kinds are data */
     }
   }

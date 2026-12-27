@@ -46,6 +46,7 @@
 #include "pocket/device.h"
 #include "pocket/display_esp_dpi.h"
 #include "pocket/guest_idf.h"
+#include "pocket/guest_native.h"
 #include "pocket/http_esp.h"
 #include "pocket/io_esp.h"
 #include "pocket/mqtt_esp.h"
@@ -141,6 +142,8 @@ typedef struct {
 typedef struct {
   pocket_runtime *runtime;
   pocket_guest_idf *guest;
+  /* The program as machine code, in place of the QuickJS realm. */
+  pocket_guest_native *native;
   pocket_runner_t *runner;
   pocket_render_esp_ppa *renderers[2];
   pocketjs_esp32p4_ppa_lanes_t *lanes;
@@ -210,6 +213,11 @@ typedef struct {
   int64_t tick_started;
   uint64_t tick_us;
   uint32_t tick_max_us;
+  /* The running guest's own table and context, behind GUEST_TIMER, and the
+   * time its frames took. */
+  const pocket_guest_v1 *guest_table;
+  void *guest_context;
+  uint64_t guest_us;
 } tab5_host_t;
 
 static uint32_t screen_width(const tab5_host_t *host) {
@@ -692,6 +700,13 @@ static void interrupt_guest(void *context) {
     pocket_guest_idf_interrupt(host->running.guest);
 }
 
+/* The application's worker channels, into whichever guest runs. */
+static bool latch_worker(tab5_guest_t *running) {
+  return (running->native
+              ? pocket_guest_native_latch_worker(running->native)
+              : pocket_worker_ui_latch(running->worker_ui)) == POCKET_WORKER_OK;
+}
+
 static void before_tick(void *context) {
   tab5_host_t *host = context;
   host->tick_started = esp_timer_get_time();
@@ -701,8 +716,7 @@ static void before_tick(void *context) {
    * failed latch ends the app; the app task switches guests. */
   tab5_guest_t *running = &host->running;
   if (running->worker != NULL && !host->worker_failed &&
-      (pocket_worker_esp_failed(running->worker) ||
-       pocket_worker_ui_latch(running->worker_ui) != POCKET_WORKER_OK)) {
+      (pocket_worker_esp_failed(running->worker) || !latch_worker(running))) {
     host->worker_failed = true;
     xTaskNotifyGive(host->app_task);
   }
@@ -747,6 +761,7 @@ static void stop_guest(tab5_host_t *host) {
   }
   if (running->guest)
     pocket_guest_idf_destroy(running->guest);
+  pocket_guest_native_destroy(running->native);
   if (running->lanes)
     pocketjs_esp32p4_ppa_lanes_destroy(running->lanes);
   for (size_t i = 0; i < 2U; i++)
@@ -757,15 +772,62 @@ static void stop_guest(tab5_host_t *host) {
   pocket_display_esp_dpi_invalidate(host->display);
 }
 
+/* The guest's table with its frames timed, for the log. */
+static int32_t timed_evaluate(void *context, pocket_runtime *runtime,
+                              const uint8_t *code, size_t length) {
+  tab5_host_t *host = context;
+  return host->guest_table->evaluate(host->guest_context, runtime, code,
+                                     length);
+}
+static int32_t timed_frame(void *context, const pocket_guest_frame *frame) {
+  tab5_host_t *host = context;
+  const int64_t started = esp_timer_get_time();
+  const int32_t status = host->guest_table->frame(host->guest_context, frame);
+  host->guest_us += (uint64_t)(esp_timer_get_time() - started);
+  return status;
+}
+static int32_t timed_collect(void *context) {
+  tab5_host_t *host = context;
+  return host->guest_table->collect(host->guest_context);
+}
+static void timed_shutdown(void *context) {
+  tab5_host_t *host = context;
+  host->guest_table->shutdown(host->guest_context);
+}
+static int32_t timed_initialize(void *context, pocket_runtime *runtime,
+                                const pocket_guest_environment *environment) {
+  tab5_host_t *host = context;
+  return host->guest_table->initialize(host->guest_context, runtime,
+                                       environment);
+}
+static int32_t timed_bytecode(void *context, pocket_runtime *runtime,
+                              const uint8_t *code, size_t length) {
+  tab5_host_t *host = context;
+  return host->guest_table->evaluate_bytecode(host->guest_context, runtime,
+                                              code, length);
+}
+static const pocket_guest_v1 GUEST_TIMER = {
+    .struct_size = sizeof GUEST_TIMER,
+    .evaluate = timed_evaluate,
+    .frame = timed_frame,
+    .collect = timed_collect,
+    .shutdown = timed_shutdown,
+    .initialize = timed_initialize,
+    .evaluate_bytecode = timed_bytecode,
+};
+
 /* Boot the application `source` holds and start its runner. `bind` records
  * it as the running app and installs the system namespaces into its realm;
- * `worker`, when not NULL, is the source of its worker domain. */
+ * `worker`, when not NULL, is the source of its worker domain. `native`, when
+ * not NULL, is the program as machine code, run instead of the source's
+ * bundle; `bind` then gets no realm. */
 static int32_t boot_guest(
     tab5_host_t *host, const pocket_package_source_v1 *source,
     void *source_context,
     int32_t (*bind)(JSContext *realm, pocket_runtime *runtime, void *context),
     void *bind_context, const char *worker, size_t worker_size,
-    const uint8_t *worker_bytecode, size_t worker_bytecode_size) {
+    const uint8_t *worker_bytecode, size_t worker_bytecode_size,
+    const uint8_t *native, size_t native_size) {
   tab5_guest_t *running = &host->running;
   const pocket_profile_facts *facts = pocket_profile.facts;
   pocket_runtime_config config = {
@@ -788,11 +850,19 @@ static int32_t boot_guest(
       .stack_limit = TAB5_GUEST_STACK_LIMIT,
       .prefer_psram = true,
   };
-  running->guest = pocket_guest_idf_create(&guest_config);
-  if (!running->guest)
+  if (native != NULL) {
+    running->native = pocket_guest_native_create(native, native_size);
+    host->guest_table = pocket_guest_native_vtable();
+    host->guest_context = running->native;
+  } else {
+    running->guest = pocket_guest_idf_create(&guest_config);
+    host->guest_table = pocket_guest_idf_vtable();
+    host->guest_context = running->guest;
+  }
+  if (!host->guest_context)
     return POCKET_STATUS_FAILED;
-  int32_t status = pocket_runtime_set_guest(
-      running->runtime, pocket_guest_idf_vtable(), running->guest);
+  int32_t status =
+      pocket_runtime_set_guest(running->runtime, &GUEST_TIMER, host);
   /* pocket_system verified the .pocket's hashes when it admitted the app;
    * the source states the admitted variant's sections, which the runtime
    * reads in place without a hash pass of its own. */
@@ -837,9 +907,10 @@ static int32_t boot_guest(
     status = pocket_runtime_add_op_provider(
         running->runtime, &APPLICATIONS, host, APPLICATION_OPS,
         sizeof APPLICATION_OPS / sizeof *APPLICATION_OPS);
+  JSContext *realm =
+      running->guest ? pocket_guest_idf_context(running->guest) : NULL;
   if (status == POCKET_STATUS_OK && bind)
-    status = bind(pocket_guest_idf_context(running->guest), running->runtime,
-                  bind_context);
+    status = bind(realm, running->runtime, bind_context);
   /* The worker declares its channels before the realm evaluates and runs
    * its first turn after; the bridge mirrors the channels into the realm. */
   host->worker_failed = false;
@@ -856,11 +927,17 @@ static int32_t boot_guest(
     config.defer_turns = true;
     const esp_err_t started =
         pocket_worker_esp_start(&config, &running->worker);
-    if (started == ESP_OK)
-      running->worker_ui =
-          pocket_worker_ui_attach(pocket_guest_idf_context(running->guest),
-                                  pocket_worker_esp_core(running->worker));
-    if (started != ESP_OK || running->worker_ui == NULL) {
+    bool attached = false;
+    if (started == ESP_OK && running->native)
+      attached =
+          pocket_guest_native_attach_worker(
+              running->native, pocket_worker_esp_core(running->worker)) == 0;
+    else if (started == ESP_OK) {
+      running->worker_ui = pocket_worker_ui_attach(
+          realm, pocket_worker_esp_core(running->worker));
+      attached = running->worker_ui != NULL;
+    }
+    if (!attached) {
       ESP_LOGE(TAG, "worker: %s",
                started != ESP_OK ? esp_err_to_name(started)
                                  : "channel bridge creation failed");
@@ -872,9 +949,11 @@ static int32_t boot_guest(
     status = pocket_runtime_boot(running->runtime);
     if (status != POCKET_STATUS_OK)
       ESP_LOGE(TAG, "boot status=%" PRId32 ": %s", status,
-               pocket_guest_idf_error(running->guest));
+               running->native ? pocket_guest_native_error(running->native)
+                               : pocket_guest_idf_error(running->guest));
     else
-      ESP_LOGI(TAG, "booted in %.1f ms",
+      ESP_LOGI(TAG, "booted %s in %.1f ms",
+               running->native ? "native code" : "QuickJS",
                (esp_timer_get_time() - started) / 1000.0);
   }
   if (status != POCKET_STATUS_OK)
@@ -902,6 +981,8 @@ static int32_t bind_system(JSContext *realm, pocket_runtime *runtime,
   const pocketjs_system_app_t *app = context;
   if (pocketjs_system_bind(realm, app) != ESP_OK)
     return POCKET_STATUS_FAILED;
+  if (realm == NULL)
+    return POCKET_STATUS_OK;
   tab5_camera_media_install(realm, runtime,
                             pocketjs_system_app_feature(app, "camera.qr"),
                             pocketjs_system_app_feature(app, "camera.photo"),
@@ -914,6 +995,31 @@ static int32_t bind_system(JSContext *realm, pocket_runtime *runtime,
       pocket_audio_install(realm, capture) != ESP_OK)
     return POCKET_STATUS_FAILED;
   return POCKET_STATUS_OK;
+}
+
+/* Whether `app` runs as machine code: its package has a native section this
+ * program can load, and its plan asks for nothing the program provides
+ * through objects in a QuickJS realm (native/realm.h). */
+static bool native_program(const pocketjs_system_app_t *app,
+                           const uint8_t **image, size_t *size) {
+#define X(capability) capability,
+  static const char *const REALM_FEATURES[] = {
+#include "../../../../../native/realm.h"
+  };
+#undef X
+  if (!pocketjs_system_app_native(app, image, size))
+    return false;
+  for (size_t i = 0; i < sizeof REALM_FEATURES / sizeof *REALM_FEATURES; i++)
+    if (pocketjs_system_app_feature(app, REALM_FEATURES[i])) {
+      ESP_LOGW(TAG, "native code cannot use %s; running the bundle",
+               REALM_FEATURES[i]);
+      return false;
+    }
+  char error[96];
+  if (pocket_guest_native_accepts(*image, *size, error, sizeof error))
+    return true;
+  ESP_LOGW(TAG, "%s; running the bundle", error);
+  return false;
 }
 
 /* Boot `app`; on failure the guest is torn down. */
@@ -930,12 +1036,18 @@ static int32_t boot_app(tab5_host_t *host, pocketjs_system_app_t *app) {
   if (!pocketjs_system_app_worker_bytecode(app, &worker_bytecode,
                                            &worker_bytecode_size))
     worker_bytecode = NULL;
-  const int32_t status =
-      boot_guest(host, source, source_context, bind_system, app, worker,
-                 worker_size, worker_bytecode, worker_bytecode_size);
+  const uint8_t *native = NULL;
+  size_t native_size = 0;
+  if (!native_program(app, &native, &native_size))
+    native = NULL;
+  const int32_t status = boot_guest(host, source, source_context, bind_system,
+                                    app, worker, worker_size, worker_bytecode,
+                                    worker_bytecode_size, native, native_size);
   if (status != POCKET_STATUS_OK) {
     stop_guest(host);
     pocketjs_system_unbind();
+  } else if (native != NULL) {
+    pocketjs_system_app_release_native(app);
   }
   return status;
 }
@@ -1419,12 +1531,28 @@ static void run_app(void *unused) {
     const uint32_t frames = stats.frames - last.frames;
     ESP_LOGI(TAG,
              "fps=%.1f skipped=%" PRIu32 " errors=%" PRIu32
-             " frame_avg_ms=%.2f frame_max_ms=%.2f",
+             " frame_avg_ms=%.2f frame_max_ms=%.2f guest_avg_ms=%.2f",
              frames * 1e6 / (double)(now - logged),
              stats.frames_skipped - last.frames_skipped,
              stats.frame_errors - last.frame_errors,
              frames > 0U ? host.tick_us / 1000.0 / frames : 0.0,
-             host.tick_max_us / 1000.0);
+             host.tick_max_us / 1000.0,
+             frames > 0U ? host.guest_us / 1000.0 / frames : 0.0);
+    if (host.running.native) {
+      pocket_guest_native_stats native;
+      pocket_guest_native_get_stats(host.running.native, &native);
+      ESP_LOGI(TAG,
+               "native image=%uKB heap=%uKB live=%" PRIu32 "KB minor=%" PRIu32
+               " (%.1f ms, max %.1f) major=%" PRIu32
+               " (%.1f ms, max %.1f) psram_free=%uKB",
+               (unsigned)(native.image_bytes / 1024U),
+               (unsigned)(native.heap_bytes / 1024U), native.live_bytes / 1024U,
+               native.minor_collections, native.minor_us / 1000.0,
+               native.longest_minor_us / 1000.0, native.major_collections,
+               native.major_us / 1000.0, native.longest_major_us / 1000.0,
+               (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024U));
+    }
+    host.guest_us = 0;
     host.tick_us = 0;
     host.tick_max_us = 0;
     last = stats;

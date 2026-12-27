@@ -44,7 +44,7 @@ const POCKETJS_COMPILER = resolve(ROOT, "vendor/pocketjs/tools/build.ts");
 
 const USAGE =
   "usage: pocket-shell check|compile [--manifest pocket.app.json] [--target <id|pocket.host.json>] [--host-config FILE] [--project-root DIR]\n" +
-  "       pocket-shell compile [--outdir DIR] [--plan-dir DIR] [--output app.pocket] [--layer MODULE]... [--depfile FILE] [--compiler-receipt FILE]\n" +
+  "       pocket-shell compile [--outdir DIR] [--plan-dir DIR] [--output app.pocket] [--layer MODULE]... [--native] [--depfile FILE] [--compiler-receipt FILE]\n" +
   "       pocket-shell <command> [...]   any other command runs PocketJS's CLI (vendor/pocketjs/tools/pocket.ts):\n" +
   "                                      host export, host fetch, build, pack, target, sdk, doctor, catalog, project, status";
 
@@ -87,6 +87,8 @@ async function run(command: "check" | "compile", argv: string[]): Promise<void> 
   const outputOption = takeOption("output");
   const dependencies = takeOption("depfile");
   const compilerReceipt = takeOption("compiler-receipt");
+  const native = argv.includes("--native");
+  if (native) argv.splice(argv.indexOf("--native"), 1);
   // a product's own system layers, beside the ones the plan gets: repeatable
   const productLayers: string[] = [];
   for (let layer = takeOption("layer"); layer !== undefined; layer = takeOption("layer")) productLayers.push(resolve(layer));
@@ -120,6 +122,11 @@ async function run(command: "check" | "compile", argv: string[]): Promise<void> 
   };
   if (!typeResult.ok) throw new Error(typeResult.diagnostics.filter(item => item.category === "error").map(item => `${item.file ?? "TypeScript"}${item.line ? `:${item.line}:${item.column}` : ""} TS${item.code}: ${item.message}`).join("\n"));
   console.log(`✓ pocket.app.json v2\n✓ ${plan.target.id} satisfies pocket.app.json capabilities\n✓ TypeScript (${typeResult.checkedFiles.length} app module(s))\n✓ ResolvedBuildPlan ${plan.planHash}`);
+  if (native) {
+    const { nativeRefusal } = await import("../native/build.ts");
+    const refusal = nativeRefusal(plan.target.id, plan.app.framework, plan.features);
+    if (refusal) throw new Error(`--native: ${refusal}`);
+  }
   if (command === "check") return;
 
   // IDs are UTF-8 protocol strings, not filesystem paths.
@@ -179,6 +186,14 @@ async function run(command: "check" | "compile", argv: string[]): Promise<void> 
     const bytecode = selected.profile.bytecode;
     packaged = withBytecode(variant, { ...bytecode, buildDirectory: resolve(outdir, "quickjs-bytecode") });
     console.log(`✓ QuickJS bytecode for ${bytecode.engine}${bytecode.source === "drop" ? " (source dropped)" : ""}`);
+  }
+  if (native) {
+    // The bundle again as machine code of the device, beside the sections every host reads.
+    const { compileNative, withNative } = await import("../native/build.ts");
+    const started = performance.now();
+    const image = await compileNative({ javaScript: new TextDecoder().decode(js), work: resolve(outdir, "native", plan.app.output) });
+    packaged = withNative(packaged, image);
+    console.log(`✓ Machine code: ${(image.bytes.length / 1024).toFixed(0)} KiB, ${image.imports.length} imports, ${((performance.now() - started) / 1000).toFixed(0)} s`);
   }
   await Bun.write(output, encodePocketPackage({ manifest: loaded.embedded, variants: [packaged] }));
   console.log(`✓ Package: ${output}`);

@@ -42,6 +42,9 @@ typedef struct {
   /* The admitted variant's payload hash and sections. */
   uint64_t variant_hash;
   pocket_package_sections sections;
+  /* Section 10, the UI bundle as machine code (native/abi.h); zero when the
+   * variant has none. */
+  size_t native_offset, native_length;
 } AdmittedPackage;
 
 /* Verify `bytes` and admit its first variant `host` provides. On success
@@ -74,3 +77,7 @@ bool package_worker(const AdmittedPackage *package, const char **source,
  * when the variant has none. */
 bool package_worker_bytecode(const AdmittedPackage *package,
                              const uint8_t **envelope, size_t *length);
+/* Section 10 of the admitted variant, a native image; false when the variant
+ * has none. */
+bool package_native(const AdmittedPackage *package, const uint8_t **image,
+                    size_t *length);

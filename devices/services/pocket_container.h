@@ -41,6 +41,7 @@ enum {
   POCKET_CONTAINER_HOST_INPUTS = 7,
   POCKET_CONTAINER_WORKER_JS = 8,
   POCKET_CONTAINER_WORKER_BYTECODE = 9,
+  POCKET_CONTAINER_NATIVE = 10,
 };
 
 /* A verified container. Pointers borrow the caller's bytes. */
@@ -71,6 +72,7 @@ typedef struct {
   size_t identity_offset, identity_length;
   size_t cover_offset, cover_length;
   size_t host_inputs_offset, host_inputs_length;
+  size_t native_offset, native_length;
 } PocketContainerVariant;
 
 /* FNV-1a64 of `length` bytes, continuing from `hash` (start with

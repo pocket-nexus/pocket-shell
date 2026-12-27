@@ -8,6 +8,7 @@ idf_component_register(
         esp_mm
         esp_timer
         pocket_display_esp_dpi
+        pocket_guest_native
         pocket_guest_quickjs
         pocket_render_esp_ppa
         pocket_runner

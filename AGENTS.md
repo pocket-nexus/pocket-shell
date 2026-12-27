@@ -149,6 +149,12 @@ modules as `@pocket-shell/runtime/<module>` (the exports of
   applet surface. Companion media playback (`spec/media.ts`,
   `spec/media-adpcm.ts`, `src/media.ts`, `test/media.test.ts`) came from
   PocketJS at `e95942c3`, before pocket-nexus/pocketjs#710 removed it.
+- `native/`: the UI of an application as machine code for the Tab5, section
+  10 of a `.pocket` (`pocket-shell compile --native`): the build (`build.ts`,
+  `image.ts`), what a module is linked with (`module/`), the changes to tsn's
+  runtime (`tsn/`), and the headers the build and the Tab5's loader
+  (`devices/m5stack/platforms/esp-idf/pocket_guest_native`) both read: `abi.h`,
+  `exports.h`, `realm.h`. **It compiles on the computer, never on a device.**
 - `link/`: the Pocket Link 2 reference implementation (`v2/`: codec, device,
   Hub and the Hub's command line), the Hub's destination policy (`fetch.ts`),
   the companion's media stream producer (`media-stream.ts`), the 3DS

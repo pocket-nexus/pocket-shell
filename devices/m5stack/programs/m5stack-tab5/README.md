@@ -23,6 +23,16 @@ pocket-nexus/pocketjs#617.
 and a worker table of one `http`, one `mqtt`, two `i2c` and one `uart` node, the nodes
 `main.c` gives every app's worker domain.
 
+**An application whose package has a native section runs its UI as machine
+code** (section 10, [native/README.md](../../../../native/README.md)): `boot_app`
+loads the image with `pocket_guest_native` in place of the QuickJS guest, gives
+the section's part of the package's PSRAM copy back, and logs `booted native
+code`. When the image does not fit this firmware, or the application uses a
+capability of `native/realm.h`, it logs the reason and runs the bytecode. With
+a native guest running, the log of every five seconds adds the image, the heap
+and the collections. A package the `apps` partition has no pages for stays a
+file where the install staged it, on the microSD card when one is in the slot.
+
 The firmware is a launcher console: `components/pocket_system`
 keeps the installed packages on the 4 MiB `apps` flash partition, read in
 place through one mapping, and the launcher's cached facts, each app's
