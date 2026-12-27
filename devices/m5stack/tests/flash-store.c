@@ -23,7 +23,7 @@
 #define HEADER 64u
 
 static uint8_t flash[PAGES * PAGE];
-static const esp_partition_t apps = {.address = 0x810000, .size = sizeof flash};
+static const esp_partition_t apps = {.address = 0xD90000, .size = sizeof flash};
 static unsigned erases;
 static unsigned bad_writes;
 static int failures;

@@ -16,6 +16,7 @@ idf_component_register(
         pocket_audio
         pocket_camera
         pocket_device
+        pocket_fonts
         pocket_http_esp
         pocket_io_esp
         pocket_media

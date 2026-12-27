@@ -7,17 +7,17 @@
   "display": {
     "logicalViewports": [[400, 240]],
     "presentations": ["native"],
-    "rasterDensity": 1,
+    "rasterDensity": 2,
     "animation": "repaint",
     "auxiliary": {
       "logicalViewports": [[640, 360]],
       "presentations": ["native"],
-      "rasterDensity": 1
+      "rasterDensity": 2
     }
   },
   "panel": {
-    "primary": [400, 240],
-    "auxiliary": [640, 360]
+    "primary": [800, 480],
+    "auxiliary": [1280, 720]
   },
   "capabilities": [
     "input.buttons",

@@ -1,7 +1,8 @@
 /* M5Stack Tab5: Pocket Shell and the PocketJS apps it installs on the
  * 720x1280 MIPI-DSI panel. The runtime renders the picture in strips with two
  * PPA renderers, one per core; the DPI display copies each strip into the
- * panel's framebuffer, turning a landscape picture onto the portrait panel.
+ * framebuffer the panel does not scan, turning a landscape picture onto the
+ * portrait panel, and flips the two when the frame is whole.
  *
  * The embedded application is Pocket Shell: the firmware keeps a store of
  * installed apps (pocket_system), switches between them, and floats a home
@@ -19,6 +20,7 @@
 #include <assert.h>
 #include <inttypes.h>
 #include <math.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -28,6 +30,7 @@
 #include "bsp/touch.h"
 #include "driver/sdspi_host.h"
 #include "esp_async_memcpy.h"
+#include "esp_attr.h"
 #include "esp_cache.h"
 #include "esp_check.h"
 #include "esp_heap_caps.h"
@@ -45,6 +48,7 @@
 #include "pocket/audio.h"
 #include "pocket/device.h"
 #include "pocket/display_esp_dpi.h"
+#include "pocket/fonts.h"
 #include "pocket/guest_idf.h"
 #include "pocket/guest_native.h"
 #include "pocket/http_esp.h"
@@ -72,8 +76,6 @@ static const char *TAG = "pocketjs_tab5";
 /* Internal RAM the launcher's strips leave to the JPEG codec and the
  * coprocessor link (see the strip budget below). */
 #define TAB5_INTERNAL_RESERVE (64U * 1024U)
-/* Moves queued at once on the display's copy channel. */
-#define TAB5_MOVE_BACKLOG 8U
 /* Contacts the GT911 reports at once. */
 #define TAB5_MAX_CONTACTS 5U
 /* QuickJS heap of the guest. */
@@ -114,6 +116,9 @@ static const char *TAG = "pocketjs_tab5";
 #define TAB5_WORKER_PRIORITY 3U
 #define TAB5_HTTP_PRIORITY 2U
 #define TAB5_MQTT_PRIORITY 2U
+/* The reader of rare characters (pocket_fonts), and its file on the card. */
+#define TAB5_FONTS_PRIORITY 2U
+#define TAB5_FONTS_FILE "/fonts/extension.pack"
 /* Port A (the red Grove port): a software I2C bus, both hardware
  * controllers being taken by the system bus and the keyboard's. */
 #define TAB5_PORTA_SDA 53
@@ -127,8 +132,11 @@ static const char *TAG = "pocketjs_tab5";
 /* The speaker level the firmware starts at. */
 #define TAB5_VOLUME 60U
 
+/* Rows of the off-screen primary's one strip; a divisor of its height. */
+#define BLANK_ROWS 16U
+
 /* The primary surface of a profile whose picture is the auxiliary surface:
- * laid out off screen into one PSRAM buffer that nothing scans out. */
+ * drawn strip after strip into one PSRAM buffer that nothing reads. */
 typedef struct {
   uint32_t width;
   uint32_t height;
@@ -154,7 +162,7 @@ typedef struct {
 
 typedef struct {
   esp_lcd_touch_handle_t touch;
-  uint16_t *framebuffer;
+  uint16_t *framebuffers[2];
   pocket_display_esp_dpi *display;
   tab5_blank_t blank;
   pocketjs_esp32p4_ppa_t *devices[2];
@@ -558,7 +566,7 @@ static int32_t blank_descriptor(void *context, pocket_display_descriptor *out) {
                                      .refresh_width = 1,
                                      .refresh_height = 1,
                                      .window_x_alignment = 1,
-                                     .window_y_alignment = 1};
+                                     .window_y_alignment = BLANK_ROWS};
   return POCKET_STATUS_OK;
 }
 
@@ -568,16 +576,16 @@ static int32_t blank_acquire(void *context, const pocket_rect *region,
   if (!blank || !region || region->struct_size < sizeof(*region) || !out ||
       out->struct_size < sizeof(*out) || region->x ||
       region->width != blank->width || !region->height ||
-      region->y > blank->height - region->height)
+      region->height > BLANK_ROWS || region->y > blank->height - region->height)
     return POCKET_STATUS_INVALID;
   blank->region = *region;
-  blank->surface = (pocket_surface){
-      .struct_size = sizeof(blank->surface),
-      .pixels = (uint8_t *)(blank->pixels + (size_t)region->y * blank->width),
-      .byte_length = (size_t)blank->width * region->height * 2U,
-      .region = &blank->region,
-      .stride_bytes = (size_t)blank->width * 2U,
-      .pixel_format = POCKET_PIXEL_FORMAT_RGB565};
+  blank->surface = (pocket_surface){.struct_size = sizeof(blank->surface),
+                                    .pixels = (uint8_t *)blank->pixels,
+                                    .byte_length = (size_t)blank->width *
+                                                   region->height * 2U,
+                                    .region = &blank->region,
+                                    .stride_bytes = (size_t)blank->width * 2U,
+                                    .pixel_format = POCKET_PIXEL_FORMAT_RGB565};
   *out = (pocket_target){.struct_size = sizeof(*out),
                          .kind = POCKET_TARGET_CPU_VISIBLE,
                          .region = &blank->region,
@@ -666,6 +674,56 @@ static const uint16_t APPLICATION_OPS[] = {
 /* ---- the panel -------------------------------------------------------------
  */
 
+/* The panel's page flip. The interrupt that ends a refresh names the
+ * framebuffer of the next one and then counts. */
+static struct {
+  esp_lcd_panel_handle_t panel;
+  SemaphoreHandle_t refreshed;
+  atomic_uint refreshes;
+  int core;
+  /* The old framebuffer is free once `refreshes` has passed this. */
+  uint32_t shown_after;
+} flip;
+
+static bool IRAM_ATTR refresh_done(esp_lcd_panel_handle_t panel,
+                                   esp_lcd_dpi_panel_event_data_t *event,
+                                   void *context) {
+  (void)panel, (void)event, (void)context;
+  BaseType_t woken = pdFALSE;
+  flip.core = xPortGetCoreID();
+  atomic_fetch_add(&flip.refreshes, 1U);
+  xSemaphoreGiveFromISR(flip.refreshed, &woken);
+  return woken == pdTRUE;
+}
+
+/* draw_bitmap with a pointer into a framebuffer copies nothing: it names the
+ * framebuffer the panel scans next, and writes back the cache of the rows it
+ * is given, one here, since the driver's pixels are in memory already. On the
+ * interrupt's core the count below cannot miss a refresh that read the old
+ * name; from the other core one may lie between, so it waits one more. */
+static bool show_framebuffer(void *context, const uint16_t *framebuffer) {
+  (void)context;
+  const uint32_t margin = xPortGetCoreID() == flip.core ? 0U : 1U;
+  if (esp_lcd_panel_draw_bitmap(flip.panel, 0, 0, BSP_LCD_H_RES, 1,
+                                framebuffer) != ESP_OK)
+    return false;
+  flip.shown_after = atomic_load(&flip.refreshes) + margin;
+  return true;
+}
+
+static bool wait_shown(void *context, uint32_t timeout_ms) {
+  (void)context;
+  const TickType_t start = xTaskGetTickCount();
+  const TickType_t timeout = pdMS_TO_TICKS(timeout_ms);
+  while ((int32_t)(atomic_load(&flip.refreshes) - flip.shown_after) <= 0) {
+    const TickType_t waited = xTaskGetTickCount() - start;
+    if (waited >= timeout ||
+        xSemaphoreTake(flip.refreshed, timeout - waited) != pdTRUE)
+      return false;
+  }
+  return true;
+}
+
 static void start_panel(tab5_host_t *host) {
   const bsp_display_config_t display_config = {
       .dsi_bus =
@@ -676,14 +734,23 @@ static void start_panel(tab5_host_t *host) {
   };
   bsp_lcd_handles_t lcd;
   ESP_ERROR_CHECK(bsp_display_new_with_handles(&display_config, &lcd));
-  void *framebuffer = NULL;
-  ESP_ERROR_CHECK(
-      esp_lcd_dpi_panel_get_frame_buffer(lcd.panel, 1, &framebuffer));
-  host->framebuffer = framebuffer;
+  void *framebuffers[2] = {NULL, NULL};
+  ESP_ERROR_CHECK(esp_lcd_dpi_panel_get_frame_buffer(
+      lcd.panel, 2, &framebuffers[0], &framebuffers[1]));
   /* The margins beside a picture smaller than the screen stay black. */
   const size_t frame_bytes = BSP_LCD_H_RES * BSP_LCD_V_RES * sizeof(uint16_t);
-  memset(framebuffer, 0, frame_bytes);
-  esp_cache_msync(framebuffer, frame_bytes, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+  for (size_t i = 0; i < 2U; i++) {
+    host->framebuffers[i] = framebuffers[i];
+    memset(framebuffers[i], 0, frame_bytes);
+    esp_cache_msync(framebuffers[i], frame_bytes, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+  }
+  flip.panel = lcd.panel;
+  flip.refreshed = xSemaphoreCreateBinary();
+  assert(flip.refreshed != NULL);
+  const esp_lcd_dpi_panel_event_callbacks_t callbacks = {
+      .on_frame_buf_complete = refresh_done};
+  ESP_ERROR_CHECK(
+      esp_lcd_dpi_panel_register_event_callbacks(lcd.panel, &callbacks, NULL));
   ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(lcd.panel, true));
   ESP_ERROR_CHECK(bsp_display_backlight_on());
   ESP_ERROR_CHECK(bsp_touch_new(NULL, &host->touch));
@@ -712,6 +779,7 @@ static void before_tick(void *context) {
   host->tick_started = esp_timer_get_time();
   tab5_camera_media_present();
   pocket_audio_tick();
+  pocket_fonts_answer();
   /* The frame reads the worker channels latched here. A worker fault or a
    * failed latch ends the app; the app task switches guests. */
   tab5_guest_t *running = &host->running;
@@ -757,6 +825,7 @@ static void stop_guest(tab5_host_t *host) {
     tab5_camera_media_teardown();
     pocket_audio_teardown();
     pocket_device_teardown();
+    pocket_fonts_detach();
     pocket_runtime_destroy(running->runtime);
   }
   if (running->guest)
@@ -843,7 +912,8 @@ static int32_t boot_guest(
   if (!running->runtime)
     return POCKET_STATUS_FAILED;
   if (pocket_runtime_set_texture_budget(
-          running->runtime, TAB5_TEXTURE_BUDGET) != POCKET_STATUS_OK)
+          running->runtime, TAB5_TEXTURE_BUDGET) != POCKET_STATUS_OK ||
+      pocket_fonts_attach(running->runtime) != POCKET_STATUS_OK)
     return POCKET_STATUS_FAILED;
   const pocket_guest_idf_config guest_config = {
       .heap_limit = TAB5_GUEST_HEAP,
@@ -891,18 +961,17 @@ static int32_t boot_guest(
     if (renderer == POCKET_RENDERER_INVALID)
       status = POCKET_STATUS_FAILED;
   }
-  /* The presenter hands out staging rows from the frame buffer budget in
-   * registration order, and a display whose whole frame fits takes that
-   * frame. The off-screen primary registers first and takes its buffer, so
-   * the picture's display receives rows equal to its strips; after it, the
-   * picture's share would grow by the primary's bytes and exceed a strip. */
-  if (status == POCKET_STATUS_OK && facts->auxiliary)
-    status = pocket_runtime_add_display(running->runtime, &BLANK, &host->blank,
-                                        POCKET_RENDERER_SOFTWARE);
+  /* The presenter gives every display its smallest strip and hands the rest
+   * of the frame buffer budget out in registration order. The picture's
+   * display registers first and gets strips of `strip_rows`; the off-screen
+   * primary keeps its smallest one, BLANK_ROWS. */
   if (status == POCKET_STATUS_OK)
     status = pocket_runtime_add_display(running->runtime,
                                         pocket_display_esp_dpi_vtable(),
                                         host->display, renderer);
+  if (status == POCKET_STATUS_OK && facts->auxiliary)
+    status = pocket_runtime_add_display(running->runtime, &BLANK, &host->blank,
+                                        POCKET_RENDERER_SOFTWARE);
   if (status == POCKET_STATUS_OK)
     status = pocket_runtime_add_op_provider(
         running->runtime, &APPLICATIONS, host, APPLICATION_OPS,
@@ -1284,6 +1353,25 @@ static const char *start_system(void) {
   return on_card ? BSP_SD_MOUNT_POINT : NULL;
 }
 
+/* The system font on its partition, and the characters it lacks from the
+ * card's larger pack when the card has one. */
+static void start_fonts(const char *card_root) {
+  char extension[64];
+  const pocket_fonts_config_t config = {
+      .struct_size = sizeof(config),
+      .partition = "fonts",
+      .extension = card_root ? extension : NULL,
+      .task_core = 1,
+      .task_priority = TAB5_FONTS_PRIORITY,
+  };
+  if (card_root)
+    snprintf(extension, sizeof extension, "%s" TAB5_FONTS_FILE, card_root);
+  const esp_err_t started = pocket_fonts_start(&config);
+  if (started != ESP_OK)
+    ESP_LOGE(TAG, "the system font did not start: %s",
+             esp_err_to_name(started));
+}
+
 static void set_volume(void *context, uint32_t percent) {
   (void)context;
   pocket_audio_set_volume(percent);
@@ -1378,16 +1466,14 @@ static void run_app(void *unused) {
   host.unit = (float)(scale * picture->raster_density);
   start_panel(&host);
 
-  /* One AXI GDMA pair copies whole-row strips (the PPA turns the others)
-   * and moves retained pixels for content that only moved. The AXI GDMA has
-   * three pairs: this one, the card's SPI bus and the SHA and AES
-   * accelerators; AHB GDMA copies PSRAM at a fraction of the rate (measured
-   * on rev 1.3: 33.6 against 153.9 MB/s into PSRAM, 8.9 against 120.3 MB/s
-   * within it). Moves finish before presents, so the two kinds of copy share
-   * the queue in order. */
+  /* One AXI GDMA pair copies whole-row strips; the PPA turns the others, and
+   * the display moves pixels with the DMA2D. The AXI GDMA has three pairs:
+   * this one, the card's SPI bus and the SHA and AES accelerators; AHB GDMA
+   * copies into PSRAM at a fraction of the rate (measured on rev 1.3: 33.6
+   * against 153.9 MB/s). */
   async_memcpy_handle_t copy = NULL;
   async_memcpy_config_t copy_config = ASYNC_MEMCPY_DEFAULT_CONFIG();
-  copy_config.backlog = 4U + TAB5_MOVE_BACKLOG;
+  copy_config.backlog = 4U;
   copy_config.dma_burst_size = 64;
   ESP_ERROR_CHECK(esp_async_memcpy_install_gdma_axi(&copy_config, &copy));
   /* PPA operands span whole 128-byte cache lines: a strip holds a count of
@@ -1425,7 +1511,7 @@ static void run_app(void *unused) {
   const size_t strips = (size_t)width * 2U * strip_rows * 2U;
   const pocket_display_esp_dpi_config display_config = {
       .struct_size = sizeof(display_config),
-      .framebuffer = host.framebuffer,
+      .framebuffer = host.framebuffers[0],
       .panel_width = BSP_LCD_H_RES,
       .panel_height = BSP_LCD_V_RES,
       .role = host.surface,
@@ -1439,7 +1525,8 @@ static void run_app(void *unused) {
       .row_alignment = host.quantum,
       .frame_buffer_budget = strips,
       .copy = copy,
-      .move_copy = copy,
+      .back_framebuffer = host.framebuffers[1],
+      .flip = {.show = show_framebuffer, .wait_shown = wait_shown},
   };
   host.display = pocket_display_esp_dpi_create(&display_config);
   assert(host.display != NULL);
@@ -1447,7 +1534,7 @@ static void run_app(void *unused) {
   if (facts->auxiliary) {
     host.blank.width = facts->display->physical[0];
     host.blank.height = facts->display->physical[1];
-    const size_t bytes = (size_t)host.blank.width * host.blank.height * 2U;
+    const size_t bytes = (size_t)host.blank.width * BLANK_ROWS * 2U;
     host.blank.pixels = heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM);
     assert(host.blank.pixels != NULL);
     host.frame_buffer_budget += bytes;
@@ -1490,6 +1577,7 @@ static void run_app(void *unused) {
 
   const char *card_root = start_system();
   tab5_camera_media_store(card_root == NULL);
+  start_fonts(card_root);
   start_board(card_root);
   start_worker_host(&host);
   pocketjs_system_app_t *app = NULL;
