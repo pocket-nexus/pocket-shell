@@ -353,8 +353,8 @@ describe("semantic resolution", () => {
     expect(rate(20, "psp")).toBe(20);
     // Vita presents at 60 only; 30 is not a whole multiple of 60.
     expect(rate(30, "vita")).toEqual(["app.tickHz"]);
-    // PocketBook presents at 30; the default 60 runs two core ticks per frame.
-    expect(cadenceFor(60, POCKET_PROFILES.pocketbook.cadences)).toBe(30);
+    // A host that presents at 30 runs two core ticks a frame at the default 60.
+    expect(cadenceFor(60, [30])).toBe(30);
     for (const tickHz of [0, 61, 2.5]) {
       expect(validatePocketManifest(withRate(tickHz)).ok, String(tickHz)).toBe(false);
     }

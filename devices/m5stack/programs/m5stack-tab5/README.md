@@ -15,11 +15,11 @@ pocket-nexus/pocketjs#617.
 
 | Host contract | Launcher | Picture |
 | --- | --- | --- |
-| `tab5-home` (`pocket.host.json`, through `pocket.host.config.ts`) | Pocket Shell from `shells/3ds/shell` | the auxiliary surface, 640x360 at raster density 1, turned and presented at 2x |
+| `tab5-home` (`pocket.host.json`, through `pocket.host.config.ts`) | Pocket Shell from `shells/3ds/shell` | the auxiliary surface, 640x360 at raster density 2, turned: one raster pixel is one panel pixel |
 
 `pocket.host.json` (format `pocket-host/2`) states the facts: one cadence,
 30 Hz; a 400x240 primary viewport and the 640x360 auxiliary surface, both
-`native` at raster density 1; animation class `repaint`; the capabilities;
+`native` at raster density 2; animation class `repaint`; the capabilities;
 and a worker table of one `http`, one `mqtt`, two `i2c` and one `uart` node, the nodes
 `main.c` gives every app's worker domain.
 
@@ -34,7 +34,7 @@ and the collections. A package the `apps` partition has no pages for stays a
 file where the install staged it, on the microSD card when one is in the slot.
 
 The firmware is a launcher console: `components/pocket_system`
-keeps the installed packages on the 4 MiB `apps` flash partition, read in
+keeps the installed packages on the 1.9 MiB `apps` flash partition, read in
 place through one mapping, and the launcher's cached facts, each app's
 `data.fs` tree and an install that is staged in a file on the microSD card (SDSPI; the
 `storage` flash partition without a card); it also keeps the Pocket Link 2
@@ -46,8 +46,7 @@ wall clock from SNTP. The build compiles Pocket Shell
 with `pocket.host.config.ts`, embeds it as the
 launcher and boots one runtime per app; SELECT from the home control returns
 to the launcher. The build also compiles the apps that
-`POCKETJS_TAB5_BUNDLED_APPS` lists (default
-`apps/tab5-demo;apps/unit-swap`)
+`POCKETJS_TAB5_BUNDLED_APPS` lists (none by default)
 and embeds them; `pocketjs_system_start` admits each once and serves it from
 flash as an installed app, so a bundled app is never copied to the card or
 into PSRAM. `POCKETJS_TAB5_BUNDLED_PACKAGES` lists prebuilt packages
@@ -56,7 +55,20 @@ into PSRAM. `POCKETJS_TAB5_BUNDLED_PACKAGES` lists prebuilt packages
 the same way.
 `-DPOCKETJS_TAB5_SHELL_PACKAGE=<package.pocket>` embeds a package
 the host contract admits in place of Pocket Shell. The primary surface is
-laid out into a PSRAM buffer that nothing scans out.
+drawn into one 16-row PSRAM strip that nothing reads.
+
+**The device holds one font for every app.** `components/pocket_fonts` maps the
+`fonts` partition and gives its pack to each runtime as the system font
+(docs/SYSTEM-FONT.md in pocketjs): any character of GB 2312, Latin, Greek and
+Cyrillic, common signs and emoji (in the text's colour) are drawn in the first
+frame that shows them, with no Hub and no network. The build bakes the pack
+with `tools/system-font.ts`, which fetches the Noto fonts once and checks
+their hashes; `-DPOCKET_FONT_PACK=<file>` flashes
+another. A character outside the pack comes from `/fonts/extension.pack` on
+the microSD card, read by a task on core 1 (`bun tools/system-font.ts
+extension.pack --extension` bakes it: every character the fonts draw); a
+text that waits for one keeps its room and is drawn whole. Without that file
+the character is a box.
 
 **Every package the firmware boots is a `.pocket` (format 2)**, the
 container pocket-hub, the applet store and published packages carry; the
@@ -127,17 +139,19 @@ services; no bundled app requires `net.http` or `net.mqtt`.
 
 A picture smaller than the screen sits between two equal black margins. The
 display moves retained pixels for content that only scrolled
-(`POCKET_DISPLAY_RETAINED_MOVE`); the runtime's damage planner finds those
-moves and repaints the rest. One AXI GDMA pair carries both the whole-row
-strip copies and the retained moves; of the AXI GDMA's other two pairs the
-card's SPI bus holds one and the SHA and AES accelerators take the other.
-Each strip holds a multiple of the rows that span whole 128-byte cache lines
-(`line_rows`: four 1184-byte rows at 592x1, one 1280-byte row at 640x1), and
-a turned strip a multiple of 8 raster rows besides.
+(`POCKET_DISPLAY_RETAINED_MOVE`): the runtime's damage planner finds those
+moves, the DMA2D copies them from the framebuffer on screen into the other
+while the renderers draw the rest (`POCKET_DISPLAY_SHOWN_COPY`). Each strip
+holds a multiple of the rows that span whole 128-byte cache lines, and a
+turned strip a multiple of 8 raster rows besides.
 
-The PPA's 2x scaling interpolates between neighbouring pixels, so the
-runtime repaints one raster pixel around each damaged rectangle
-(`POCKET_DISPLAY_FILTERED_SCALING`).
+The panel scans one of two framebuffers (3.7 MB of PSRAM together) and
+refreshes 57.8 times a second (a 70 MHz pixel clock over 802x1510). A drawn
+frame is shown at the next refresh, and the frame after it starts drawing when
+the panel has let go of the old framebuffer. The runner starts 30 frames a
+second. Measured on a Tab5 with an ST7121 panel: the Lody applet, compiled
+ahead of time, scrolls a transcript over 640x260 points at 30 frames a second
+with 32 ms a frame, the wait for the panel included.
 
 The launcher paints a 56-px translucent ball at the right edge of the
 picture, halfway down, as two ARGB8888 faces (resting and pressed) in PSRAM
@@ -192,17 +206,16 @@ into `.rodata` as `pocketjs_package_<name>`. PocketJS's
 (`host export`). With `POCKETJS_RUST_FROM_SOURCE=ON` (the default here),
 builds need a Rust toolchain with the `riscv32imafc-unknown-none-elf` target
 and run Cargo through `tools/cargo` (`POCKETJS_CARGO`), which compiles
-PocketJS's software rasterizer at opt-level 2 in one codegen unit; at
-PocketJS's own settings the image is 34 KiB larger than its partition. The
-image with Pocket Shell and the two bundled apps is 7.9 MiB of the 8 MiB
-`factory` partition. `-DPOCKETJS_TAB5_BUNDLED_APPS=` builds without
-them. `partitions.csv` lays the 16 MiB flash out as `nvs`, `phy_init`, the
-8 MiB `factory` app, the 4 MiB `apps` data partition at 0x810000 (installed
-packages, 64 KiB pages) and the 3.9 MiB `storage` partition at 0xC10000,
-which holds LittleFS. Firmware before the `apps` partition kept `storage` at
-0x810000, and firmware before the LittleFS store kept a FAT volume in it: the
-first boot of this firmware formats the partition, which only a cardless
-device used, and moves `package.pocket` files from the card into `apps`. An install
+PocketJS's software rasterizer smaller, at opt-level 2 in one codegen unit. The
+image with Pocket Shell is 6 MiB of the 8 MiB `factory` partition.
+`partitions.csv` lays the 16 MiB flash out as `nvs`, `phy_init`, the
+8 MiB `factory` app, the 5.5 MiB `fonts` partition at 0x810000 (the system
+font, below), the 1.9 MiB `apps` data partition at 0xD90000 (installed
+packages, 64 KiB pages) and the 512 KiB `storage` partition at 0xF80000,
+which holds LittleFS. **A device with an earlier layout installs its apps
+again**: `apps` and `storage` moved, and the first boot formats both. Apps and
+app data on the microSD card stay, and `package.pocket` files on the card move
+into `apps` while it has pages for them. An install
 programs flash for a few seconds, during which the launcher does not
 draw. The log reports the frame rate every five seconds.
 

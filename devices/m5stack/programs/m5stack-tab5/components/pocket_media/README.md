@@ -19,6 +19,10 @@ time since its write began, less 40 ms of I2S queue**. The owner task copies
 the frame due at that position into the 512x256 texture between turns
 (`pocketjs_media_present`).
 
+The rings and the PAL8 reference picture are allocated when a stream's header
+arrives and freed when the guest closes the stream or exits, so a guest that
+plays nothing has that memory.
+
 This host has no H.264 decoder: `status()` reports `h264: false`, and a
 stream in another codec fails. Without a speaker (`audio_open` fails) streams
 play muted on the system timer.

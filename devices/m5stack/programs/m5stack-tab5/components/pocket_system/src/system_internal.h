@@ -7,6 +7,8 @@
 #include "esp_err.h"
 #include "quickjs.h"
 
+#include "clock.h"
+
 /* wifi.c: `globalThis.wifi` (contracts/spec/wifi.ts) over esp_wifi. The radio
  * comes up on its own task, after `prepare`; every call below is safe before
  * it has. */
@@ -28,11 +30,6 @@ void wifi_address(char *out, size_t capacity);
 /* usb_link.c: Pocket Link 2 over the USB-C Serial/JTAG cable. */
 void usb_link_start(void);
 bool usb_link_attached(void);
-
-/* clock.c: the wall clock from SNTP, started with the radio. clock_wait
- * returns true once the clock has been set, false after `ms` without. */
-void clock_start(void);
-bool clock_wait(uint32_t ms);
 
 /* services_host.c: run `job` on the system task, whose stack is internal
  * (flash access), and return when it has finished. */

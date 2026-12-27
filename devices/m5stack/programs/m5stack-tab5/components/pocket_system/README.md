@@ -371,7 +371,9 @@ response stream's whole credit: 20,668 bytes of `.bss`, in PSRAM.
 `CONFIG_POCKET_SYSTEM_SNTP_SERVER`, `pool.ntp.org` by default) each time the
 radio is assigned an address, so a new network synchronizes the clock within
 one exchange; lwIP then synchronizes every `CONFIG_LWIP_SNTP_UPDATE_DELAY` ms
-(one hour). The clock is UTC and backs `gettimeofday` and the guest's `Date`.
+(one hour). Until SNTP answered, each link with a Hub sets the clock to the time
+the Hub gave in its handshake, which a device on a cable without Wi-Fi keeps.
+The clock is UTC and backs `gettimeofday` and the guest's `Date`.
 `pocketjs_system_online` and `pocketjs_system_clock_wait` serve the program's
 HTTP node from any task; `pocketjs_system_app_worker` and
 `pocketjs_system_app_worker_bytecode` return the worker source and the

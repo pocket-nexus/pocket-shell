@@ -80,7 +80,7 @@ device's addresses, or a bus fault with a button that cuts EXT 5V for
 
 ## Build and validation
 
-The firmware bundles the app (`POCKETJS_TAB5_BUNDLED_APPS`); Pocket Shell lists
+A paired Hub installs the app; Pocket Shell lists
 it as "Unit Swap". Built on its own and embedded as the launcher package, it
 runs in place of Pocket Shell:
 

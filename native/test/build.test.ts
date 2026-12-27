@@ -3,12 +3,12 @@
 // applications it refuses, the section it writes, and, where tsn and ESP-IDF's
 // compiler are installed, one small program from source to image.
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { POCKET_SECTION, type PocketPackageVariant } from "../../runtime/spec/pocket-package.ts";
-import { bundleText, compileNative, moduleUnit, nativeRefusal, withNative } from "../build.ts";
+import { bundleText, compileNative, HEAP_BYTES, moduleUnit, nativeRefusal, NURSERY_BYTES, prepareTsn, withNative } from "../build.ts";
 
 const MAIN = `#include "tsn2_node.h"
 #define TSN2_NET 1
@@ -86,5 +86,33 @@ describe("with tsn and ESP-IDF's compiler", () => {
     expect(image.imports).toContain("pocket_runtime_op");
     expect(image.codeBytes).toBeGreaterThan(100_000);
     expect(image.fixups).toBeGreaterThan(100);
+  }, 180_000);
+
+  // The desktop's collector grows the heap; this one's ends. The program runs
+  // on this computer with the collector's console settings alone.
+  test.skipIf(!installed || !Bun.which("clang"))("half a heap of live data outlives the garbage of a service's answers", async () => {
+    const { tsn, rt, lib } = prepareTsn(work);
+    const own = join(work, "heap");
+    mkdirSync(join(own, "rt"), { recursive: true });
+    for (const name of ["tsn2_gc.h", "tsn2_gc_impl.h"]) {
+      writeFileSync(join(own, "rt", name), `#include <sys/mman.h>\n#include <sys/resource.h>\n#define TSN2_CONSOLE 1\n${readFileSync(join(rt, name), "utf8")}\n#undef TSN2_CONSOLE\n`);
+    }
+    if (process.platform === "darwin") writeFileSync(join(own, "rt/malloc.h"), "#pragma once\n#include <stdlib.h>\nstatic inline void *memalign(size_t a, size_t n) { void *p = 0; return posix_memalign(&p, a, n) ? 0 : p; }\n");
+    writeFileSync(join(own, "none.c"), 'const char tsn2_fnsrc_none[1] = "";\n');
+    writeFileSync(join(own, "heap.ts"), readFileSync(join(import.meta.dir, "fixtures/heap.ts")));
+    const run = (command: string[], env: Record<string, string> = {}) => {
+      const { exitCode, stdout, stderr } = Bun.spawnSync(command, { cwd: own, env: { ...process.env, TSN_NO_TELEMETRY: "1", DO_NOT_TRACK: "1", ...env } });
+      return { exitCode, text: stdout.toString(), errors: stderr.toString() };
+    };
+    expect(run([tsn, "build", "heap.ts"], { TSN_LIB: lib, TSN_OUT: "heap.c", TSN_NO_TYPECHECK: "1" }).exitCode).toBe(0);
+    const includes = [join(own, "rt"), rt, join(rt, "third_party/libregexp"), join(rt, "third_party/llhttp")].map((path) => `-I${path}`);
+    const built = run(["clang", "-w", "-O1", "-std=gnu11", `-DTSN2_CONSOLE_HEAP=${HEAP_BYTES}u`, `-DTSN2_CONSOLE_NURSERY=${NURSERY_BYTES}u`, ...includes, "heap.c", "none.c", "-o", "heap", "-lm"]);
+    expect(built.errors).toBe("");
+    const settings = Object.fromEntries([...readFileSync(join(import.meta.dir, "../module/libc.c"), "utf8").matchAll(/\{"(TSN2_GC_\w+)", "(\w+)"\}/g)].map((match) => [match[1]!, match[2]!]));
+    expect(settings.TSN2_GC_NURSERY).toBeDefined();
+    const { exitCode, text, errors } = run(["./heap"], settings);
+    expect(errors).not.toContain("out of memory");
+    expect(text).toStartWith("6000 ");
+    expect(exitCode).toBe(0);
   }, 180_000);
 });

@@ -25,7 +25,7 @@ pocket-shell/
    │  └─ m5stack-tab5/          IDF project: main, host config and contract, sdkconfig, partitions
    │     ├─ components/         pocket_system, pocket_camera, pocket_media, pocket_audio,
    │     │                      pocket_device (this program only)
-   │     └─ pocket.host.json    tab5-home: 640x360 auxiliary surface, presented at 2x
+   │     └─ pocket.host.json    tab5-home: 640x360 auxiliary surface at density 2
    ├─ apps/
    │  ├─ unit-swap/             Port A units found and driven by the worker, one at a time
    │  └─ tab5-demo/             the Tab5 factory launcher (M5Tab5-UserDemo) on PocketJS
@@ -36,7 +36,8 @@ pocket-shell/
    ├─ tools/                    pocket CLI wrapper, app packaging, the .pocket embedding the
    │                            build runs (embed-package.ts), formatter, host tests,
    │                            tab5-demo artwork conversion, firmware packaging
-   │                            (firmware-dist.ts), the apps partition image (apps-partition.ts)
+   │                            (firmware-dist.ts), the apps partition image
+   │                            (apps-partition.ts), the system font (system-font.ts)
    └─ docs/                     structure and worker reference
 ```
 

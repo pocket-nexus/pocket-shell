@@ -30,6 +30,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "lwip/inet.h"
 #include "lwip/sockets.h"
@@ -114,6 +115,12 @@ static bool silent_running;
 static int64_t silent_started, silent_paused_at;
 static uint32_t origin_position, buffer_origin;
 static uint8_t *pal8_ref;
+/* The buffers of a stream (`frames[].pixels`, `blocks`, `pal8_ref`) belong to
+ * the stream task: it allocates them when a stream's header arrives and frees
+ * them when the guest closes the stream. The owner task reads `frames` under
+ * `frames_lock`, the audio task reads `blocks` under `blocks_lock`. */
+static _Atomic bool buffers_ready;
+static SemaphoreHandle_t frames_lock, blocks_lock;
 static unsigned current_generation;
 static TaskHandle_t stream_task;
 static TaskHandle_t audio_task;
@@ -322,6 +329,42 @@ static int open_socket(const command_t *cmd) {
   return fd;
 }
 
+static void buffers_free(void) {
+  atomic_store(&buffers_ready, false);
+  xSemaphoreTake(frames_lock, portMAX_DELAY);
+  atomic_store(&frame_read, atomic_load(&frame_write));
+  for (unsigned i = 0; i < VIDEO_SLOTS; ++i) {
+    free(frames[i].pixels);
+    frames[i].pixels = NULL;
+  }
+  xSemaphoreGive(frames_lock);
+  xSemaphoreTake(blocks_lock, portMAX_DELAY);
+  atomic_store(&block_read, atomic_load(&block_write));
+  free(blocks);
+  blocks = NULL;
+  xSemaphoreGive(blocks_lock);
+  free(pal8_ref);
+  pal8_ref = NULL;
+}
+
+static bool buffers_allocate(void) {
+  if (atomic_load(&buffers_ready))
+    return true;
+  pal8_ref = heap_caps_malloc(MEDIA_WIDTH * MEDIA_HEIGHT, MALLOC_CAP_SPIRAM);
+  blocks = heap_caps_calloc(AUDIO_SLOTS, sizeof *blocks, MALLOC_CAP_SPIRAM);
+  bool ready = pal8_ref != NULL && blocks != NULL;
+  for (unsigned i = 0; ready && i < VIDEO_SLOTS; ++i) {
+    frames[i].pixels = heap_caps_calloc(FRAME_PIXELS, 2, MALLOC_CAP_SPIRAM);
+    ready = frames[i].pixels != NULL;
+  }
+  if (!ready) {
+    buffers_free();
+    return false;
+  }
+  atomic_store(&buffers_ready, true);
+  return true;
+}
+
 /* Wait for the speaker to play every queued block. */
 static void drain_audio(void) {
   atomic_store(&startup_ready, true);
@@ -375,7 +418,7 @@ static void play(const command_t *cmd) {
   buffer_origin = origin_position;
   atomic_store(&position, origin_position);
   packet = heap_caps_malloc(MEDIA_PACKET_BYTES, MALLOC_CAP_SPIRAM);
-  if (packet == NULL) {
+  if (packet == NULL || !buffers_allocate()) {
     fail(ERR_MEMORY);
     goto done;
   }
@@ -455,6 +498,8 @@ static void stream_run(void *unused) {
   for (;;) {
     const unsigned read = atomic_load(&command_read);
     if (read == atomic_load(&command_write)) {
+      if (atomic_load(&buffers_ready) && !atomic_load(&requested_open))
+        buffers_free();
       ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(50));
       continue;
     }
@@ -495,6 +540,11 @@ static void audio_run(void *unused) {
       vTaskDelay(pdMS_TO_TICKS(5));
       continue;
     }
+    xSemaphoreTake(blocks_lock, portMAX_DELAY);
+    if (blocks == NULL) {
+      xSemaphoreGive(blocks_lock);
+      continue;
+    }
     audio_block_t *block = &blocks[read % AUDIO_SLOTS];
     if (block->generation == atomic_load(&requested)) {
       atomic_store(&clock_pts, block->pts);
@@ -507,6 +557,7 @@ static void audio_run(void *unused) {
       board.audio_write(board.context, block->pcm, block->frames);
     }
     atomic_store(&block_read, read + 1);
+    xSemaphoreGive(blocks_lock);
   }
 }
 
@@ -525,15 +576,10 @@ esp_err_t pocketjs_media_setup(const pocketjs_media_config_t *config) {
   if (started)
     return ESP_ERR_INVALID_STATE;
   board = *config;
-  pal8_ref = heap_caps_malloc(MEDIA_WIDTH * MEDIA_HEIGHT, MALLOC_CAP_SPIRAM);
-  blocks = heap_caps_calloc(AUDIO_SLOTS, sizeof *blocks, MALLOC_CAP_SPIRAM);
-  if (pal8_ref == NULL || blocks == NULL)
+  frames_lock = xSemaphoreCreateMutex();
+  blocks_lock = xSemaphoreCreateMutex();
+  if (frames_lock == NULL || blocks_lock == NULL)
     return ESP_ERR_NO_MEM;
-  for (unsigned i = 0; i < VIDEO_SLOTS; ++i) {
-    frames[i].pixels = heap_caps_calloc(FRAME_PIXELS, 2, MALLOC_CAP_SPIRAM);
-    if (frames[i].pixels == NULL)
-      return ESP_ERR_NO_MEM;
-  }
   audio_live = board.audio_open != NULL && board.audio_write != NULL &&
                board.audio_open(board.context, MEDIA_SAMPLE_RATE) == ESP_OK;
   if (!audio_live)
@@ -578,6 +624,8 @@ static void media_close(void) {
   atomic_fetch_add(&requested, 1);
   atomic_store(&requested_open, false);
   atomic_store(&paused, false);
+  if (stream_task != NULL)
+    xTaskNotifyGive(stream_task);
 }
 
 static int32_t media_texture(void) {
@@ -600,9 +648,7 @@ static int32_t media_texture(void) {
   return texture_handle;
 }
 
-void pocketjs_media_present(void) {
-  if (!started)
-    return;
+static void present_due_frame(void) {
   unsigned read = atomic_load(&frame_read);
   const unsigned write = atomic_load(&frame_write);
   const unsigned generation = atomic_load(&requested);
@@ -628,6 +674,14 @@ void pocketjs_media_present(void) {
     atomic_fetch_add(&presented, 1);
   }
   atomic_store(&frame_read, read);
+}
+
+void pocketjs_media_present(void) {
+  if (!started || !atomic_load(&buffers_ready))
+    return;
+  xSemaphoreTake(frames_lock, portMAX_DELAY);
+  present_due_frame();
+  xSemaphoreGive(frames_lock);
 }
 
 static void media_snapshot(char *out, size_t capacity) {
@@ -670,6 +724,10 @@ static void media_snapshot(char *out, size_t capacity) {
 
 void pocketjs_media_teardown(void) {
   media_close();
+  /* The next guest finds the stream's memory free. Every wait of the stream
+   * task ends within its 100 ms socket timeout once the stream is closed. */
+  for (unsigned i = 0; i < 100 && atomic_load(&buffers_ready); ++i)
+    vTaskDelay(pdMS_TO_TICKS(10));
   texture_handle = -1;
   runtime = NULL;
 }

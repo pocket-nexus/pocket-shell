@@ -8,6 +8,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "clock.h"
 #include "launcher.h"
 #include "link2_guest.h"
 #include "link_http.h"
@@ -298,8 +299,16 @@ void link2_host_pump(void) {
    * failed attempts before the address came put the link 5.3 s behind it. A
    * link that is up is pumped whatever the radio's state: its socket then
    * reads as gone, and it drops. */
+  static bool linked;
   if (link_host_net_ready() || link2_linked(client))
     link2_pump(client);
+  if (link2_linked(client) != linked) {
+    linked = !linked;
+    int64_t utc_ms;
+    int32_t offset_min;
+    if (linked && link2_clock(client, &utc_ms, &offset_min))
+      clock_from_hub(utc_ms);
+  }
   link_http_pump();
   link2_guest_service();
 }

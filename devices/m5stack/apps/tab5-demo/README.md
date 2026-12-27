@@ -70,7 +70,7 @@ both interrupts. The BMI270 feature image is from Bosch SensorAPI v2.86.1;
 
 ## Build
 
-The firmware bundles the demo (`POCKETJS_TAB5_BUNDLED_APPS`): Pocket Shell
+A paired Hub installs the demo: Pocket Shell
 lists it as "Tab5 Demo", and the home ball returns to Pocket Shell. Built on
 its own and embedded as the launcher package, the demo runs in place of Pocket
 Shell and the home ball has nothing to return to:

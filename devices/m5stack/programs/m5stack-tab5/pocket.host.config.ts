@@ -3,7 +3,7 @@ import { defineHostConfig } from "@pocketjs/framework/host-config";
 /**
  * Pocket Shell and its apps on the Tab5 held in landscape
  * (pocket.host.json, host id tab5-home). The picture is the auxiliary
- * surface, 640x360 at raster density 1, which the program presents at 2x
+ * surface, 640x360 at raster density 2, which the program turns
  * over the whole 1280x720 screen; the primary surface stays off screen. A
  * home control the program draws sends SELECT; the Tab5 keyboard on
  * Ext.Port1, when one is attached, sends text events. An app's worker domain

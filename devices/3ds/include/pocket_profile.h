@@ -78,4 +78,5 @@ static const uint8_t pocket_3ds_profile_hash[32] = {9,102,151,123,50,52,160,123,
 #define POCKET_3DS_OP_capturedTexts 61u
 #define POCKET_3DS_OP_setHover 62u
 #define POCKET_3DS_OP_layoutOf 63u
+#define POCKET_3DS_OP_hasSystemFont 64u
 #endif
