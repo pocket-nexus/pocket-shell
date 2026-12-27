@@ -195,3 +195,53 @@ describe("commands PocketJS owns", () => {
     expect([help.code, help.stderr.includes("any other command runs PocketJS's CLI")]).toEqual([0, true]);
   });
 });
+
+describe("applet", () => {
+  /** A repository of several applets, as published: nothing installed, and
+   *  Pocket Shell a submodule nobody fetched. */
+  function repository(name: string): string {
+    const root = join(TMP, name);
+    mkdirSync(join(root, "hello"), { recursive: true });
+    mkdirSync(join(root, "vendor/pocket-shell"), { recursive: true });
+    writeFileSync(join(root, ".gitmodules"), '[submodule "shell"]\n\tpath = vendor/pocket-shell\n\turl = https://github.com/pocket-nexus/pocket-shell.git\n[submodule "other"]\n\tpath = vendor/other\n\turl = https://github.com/someone/other.git\n');
+    writeFileSync(join(root, "hello/pocket.app.json"), JSON.stringify({ ...contract(["input.buttons"], { entry: "hello/main.tsx", output: "hello" }) }));
+    writeFileSync(join(root, "hello/main.tsx"), 'import { mount } from "@pocketjs/framework";\nimport { Text, View } from "@pocketjs/framework/components";\nmount(() => <View class="w-full h-full"><Text class="text-base">hello</Text></View>);\n');
+    return root;
+  }
+
+  test("compiles a repository's folder for a device by its target", () => {
+    const root = repository("applets");
+    const output = join(TMP, "hello.pocket");
+    const { code, stdout, stderr } = cli(["applet", "--root", root, "--source", join(root, "hello"), "--target", "3ds-dev", "--output", output], TMP);
+    expect(code, stdout + stderr).toBe(0);
+    // 3DS programs load no machine code: the caller is told, and gets a package.
+    expect(stdout).toContain("• No machine code: 3ds-dev loads no machine code");
+    const { variants } = decodePocketPackage(new Uint8Array(readFileSync(output)));
+    expect(variants.map((variant) => variant.target)).toEqual(["3ds-dev"]);
+    // The runtime and the submodule are this checkout's; the other submodule is left alone.
+    expect(realpathSync(join(root, "node_modules/@pocketjs/framework"))).toBe(join(ROOT, "vendor/pocketjs"));
+    expect(realpathSync(join(root, "vendor/pocket-shell"))).toBe(realpathSync(ROOT));
+    expect(existsSync(join(root, "vendor/other"))).toBe(false);
+  }, 120_000);
+
+  test("names the targets it knows, and a folder that is no applet", () => {
+    const root = repository("others");
+    const unknown = cli(["applet", "--root", root, "--source", join(root, "hello"), "--target", "tab6", "--output", join(TMP, "x.pocket")]);
+    expect(unknown.code).toBe(1);
+    expect(unknown.stderr).toMatch(/no device here has the target tab6; the targets are .*3ds-dev.*tab5-home/);
+    const none = cli(["applet", "--source", root, "--target", "tab5-home", "--output", join(TMP, "x.pocket")]);
+    expect(none.code).toBe(1);
+    expect(none.stderr).toContain("is not an applet: it has no pocket.app.json");
+    expect(cli(["applet", "--source", join(root, "hello"), "--root", join(root, "vendor"), "--target", "tab5-home", "--output", "x"]).stderr).toContain("--source is not inside --root");
+  });
+
+  test("the tools machine code needs are named before the compile", () => {
+    const root = repository("native");
+    const child = Bun.spawnSync([process.execPath, CLI, "applet", "--root", root, "--source", join(root, "hello"), "--target", "tab5-home", "--output", join(TMP, "x.pocket")], {
+      env: { ...ENV, TSN_BIN: "/nowhere/tsn", POCKET_NATIVE_CC: "/nowhere/gcc" }, stdout: "pipe", stderr: "pipe",
+    });
+    expect(child.exitCode).toBe(1);
+    expect(child.stderr.toString()).toMatch(/cannot be compiled on this computer:\n {2}tsn 0\.5\.2 is required, found none .*\n {2}riscv32-esp-elf-gcc is required, found \/nowhere\/gcc/);
+    expect(existsSync(join(TMP, "x.pocket"))).toBe(false);
+  }, 60_000);
+});
