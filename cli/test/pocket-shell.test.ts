@@ -137,6 +137,14 @@ describe("a refused app contract", () => {
     expect(result.stderr).toBe(`pocket-shell: ${fixture}: schema.additionalProperty /app/target: unknown property\n`);
   });
 
+  test("--native is refused for a host that loads no machine code, before anything is built", () => {
+    const outdir = join(TMP, "native");
+    const result = cli(["compile", "--manifest", LAUNCHER, "--project-root", LAUNCHER_ROOT, "--host-config", HOST_CONFIG_3DS, "--outdir", outdir, "--plan-dir", join(TMP, "native-plan"), "--native"]);
+    expect(result.stderr).toBe("pocket-shell: --native: 3ds-dev loads no machine code; hosts that do: tab5-home\n");
+    expect(result.code).toBe(1);
+    expect(existsSync(outdir)).toBe(false);
+  }, 60_000);
+
   test("a missing manifest, an unknown option and --aot are usage errors", () => {
     const missing = cli(["check", "--manifest", join(TMP, "absent.json"), "--target", HOST_CONTRACT_3DS]);
     expect(missing.code).toBe(1);

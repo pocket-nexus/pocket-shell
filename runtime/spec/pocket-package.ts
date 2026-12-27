@@ -79,6 +79,11 @@ export const POCKET_SECTION = {
   workerJs: 8,
   /** The worker bundle as a serialized QuickJS object, in the envelope of 6. */
   workerBytecode: 9,
+  /** The UI bundle as machine code for one device's instruction set: an
+   *  image of native/abi.h. A host that cannot load it evaluates 6 or 3,
+   *  which stay beside it. Compiled on the machine that installs the
+   *  package on the device; packages are not published with it. */
+  native: 10,
 } as const;
 
 export const POCKET_HOST_INPUTS_MAGIC = 0x54534850; // "PHST" as LE u32

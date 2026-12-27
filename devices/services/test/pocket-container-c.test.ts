@@ -78,6 +78,7 @@ function richPackage(): PocketPackage {
           { kind: POCKET_SECTION.bytecode, bytes: new Uint8Array(70).fill(6) },
           { kind: POCKET_SECTION.hostInputs, bytes: new Uint8Array(104).fill(7) },
           { kind: POCKET_SECTION.workerBytecode, bytes: new Uint8Array(33).fill(9) },
+          { kind: POCKET_SECTION.native, bytes: new Uint8Array(41).fill(10) },
           { kind: 12, bytes: new Uint8Array(3).fill(12) },
         ],
       },
@@ -110,7 +111,7 @@ function expected(bytes: Uint8Array) {
     manifest: [decoded.manifest.length ? at(decoded.manifest) : 32, decoded.manifest.length],
     variants: decoded.variants.map((variant) => {
       const spans: Record<string, [number, number]> = {};
-      for (let kind = 1; kind <= 9; kind++) {
+      for (let kind = 1; kind <= 10; kind++) {
         const section = variant.sections.find((item) => item.kind === kind);
         spans[String(kind)] = section ? [section.bytes.length ? at(section.bytes) : expectOffset(bytes, variant.target, kind), section.bytes.length] : [0, 0];
       }

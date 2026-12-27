@@ -80,7 +80,8 @@ int main(int argc, char **argv) {
         span("6", v.sections.bytecode_offset, v.sections.bytecode_length, 1);
         span("7", v.host_inputs_offset, v.host_inputs_length, 1);
         span("8", v.sections.worker_js_offset, v.sections.worker_js_length, 1);
-        span("9", v.sections.worker_bytecode_offset, v.sections.worker_bytecode_length, 0);
+        span("9", v.sections.worker_bytecode_offset, v.sections.worker_bytecode_length, 1);
+        span("10", v.native_offset, v.native_length, 0);
         printf("}");
       }
       printf("]");

@@ -18,6 +18,10 @@
 //                              the pocket-nexus/applets checkout when there
 //                              is one (scripts/apps.ts)
 //   bun run tab5 shell hn   -> the named apps
+//   bun run tab5 --native hn
+//                           -> with the UI as machine code too, compiled on
+//                              this machine from the app's source
+//                              (native/README.md)
 
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -40,8 +44,8 @@ export function tab5Admission(path: string): VariantSelection {
 }
 
 /** Build `app` into dist/tab5/<output>.pocket, check that the Tab5 admits
- *  it, and return its path. */
-export async function buildTab5(app: string): Promise<string> {
+ *  it, and return its path. `native` adds the UI as machine code. */
+export async function buildTab5(app: string, options: { readonly native?: boolean } = {}): Promise<string> {
   for (const file of [TAB5_HOST_CONFIG, TAB5_HOST_CONTRACT]) {
     if (!existsSync(file)) {
       throw new Error(`pocket-shell tab5: no Tab5 firmware tree at ${POCKET_M5_ROOT} (POCKET_M5_ROOT, default devices/m5stack); it holds ${file}`);
@@ -68,6 +72,7 @@ export async function buildTab5(app: string): Promise<string> {
       PLAN_DIR,
       "--output",
       output,
+      ...(options.native ? ["--native"] : []),
     ],
     { cwd: projectRoot(app), stdout: "inherit", stderr: "inherit" },
   );
@@ -79,13 +84,14 @@ export async function buildTab5(app: string): Promise<string> {
 }
 
 if (import.meta.main) {
-  const named = process.argv.slice(2);
+  const native = process.argv.includes("--native");
+  const named = process.argv.slice(2).filter((argument) => argument !== "--native");
   for (const app of named) if (!isShellApp(app)) unknownApp("tab5", app);
   // Every app is built and checked; the failures are listed together.
   const failed: string[] = [];
   for (const app of named.length > 0 ? named : APPS) {
     try {
-      await buildTab5(app);
+      await buildTab5(app, { native });
     } catch (error) {
       failed.push(error instanceof Error ? error.message : String(error));
     }

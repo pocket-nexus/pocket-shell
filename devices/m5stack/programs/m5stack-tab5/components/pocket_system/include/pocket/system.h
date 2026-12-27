@@ -116,7 +116,8 @@ bool pocketjs_system_app_is_launcher(const pocketjs_system_app_t *app);
 
 /** Before the runtime boots `app` in `realm`: record it as the running app,
  * bind its data.fs tree when its plan declares one, and install
- * `globalThis.link`, `net`, `wifi` and `fs`. */
+ * `globalThis.link`, `net`, `wifi` and `fs`. A NULL realm installs nothing:
+ * a native guest has no QuickJS realm to hold them. */
 esp_err_t pocketjs_system_bind(JSContext *realm,
                                const pocketjs_system_app_t *app);
 /** After the runtime is destroyed: drop its link requests and its tree. */
@@ -143,6 +144,13 @@ void pocketjs_system_report_failure(const char *message);
  * long as the app. */
 bool pocketjs_system_app_worker(const pocketjs_system_app_t *app,
                                 const char **source, size_t *size);
+/** The UI bundle as machine code (section 10 of the admitted variant), or
+ * false without one. The bytes live as long as the app. */
+bool pocketjs_system_app_native(const pocketjs_system_app_t *app,
+                                const uint8_t **image, size_t *size);
+/** The loader has copied section 10 of a running app: give its memory back
+ * when the app is a copy in PSRAM and the section is the file's last. */
+void pocketjs_system_app_release_native(pocketjs_system_app_t *app);
 /** The worker bundle as a package bytecode section (section 9 of the
  * admitted variant), or false without one. The bytes live as long as the
  * app; the worker evaluates them when the envelope names its engine. */

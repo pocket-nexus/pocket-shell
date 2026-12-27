@@ -101,6 +101,8 @@ static int32_t admit(void *context, const PocketContainerVariant *variant,
   Admission *admission = context;
   admission->candidate.variant_hash = variant->variant_hash;
   admission->candidate.sections = variant->sections;
+  admission->candidate.native_offset = variant->native_offset;
+  admission->candidate.native_length = variant->native_length;
   memset(admission->facts, 0, sizeof *admission->facts);
   admission->facts->struct_size = sizeof *admission->facts;
   const PackageHost *host = admission->host;
@@ -180,7 +182,7 @@ bool package_feature(const pocket_idf_package_facts *facts, const char *name) {
 }
 
 // ---------------------------------------------------------------------------
-// the worker's sections
+// the worker's sections and the native image
 // ---------------------------------------------------------------------------
 
 bool package_worker(const AdmittedPackage *package, const char **source,
@@ -202,5 +204,14 @@ bool package_worker_bytecode(const AdmittedPackage *package,
     return false;
   *envelope = package->bytes + sections->worker_bytecode_offset;
   *length = sections->worker_bytecode_length;
+  return true;
+}
+
+bool package_native(const AdmittedPackage *package, const uint8_t **image,
+                    size_t *length) {
+  if (package->native_length == 0)
+    return false;
+  *image = package->bytes + package->native_offset;
+  *length = package->native_length;
   return true;
 }

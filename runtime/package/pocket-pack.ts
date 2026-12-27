@@ -130,6 +130,7 @@ function inspectCommand(file: string): void {
       7: "hostInputs",
       8: "workerJs",
       9: "workerBc",
+      10: "native",
     };
     for (const s of v.sections) {
       console.log(`    ${(names[s.kind] ?? `kind${s.kind}`).padEnd(8)} ${s.bytes.length}B`);

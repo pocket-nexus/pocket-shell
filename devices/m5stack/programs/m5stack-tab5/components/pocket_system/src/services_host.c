@@ -495,6 +495,25 @@ static bool install_staged(const char *slot, uint64_t hash,
   return true;
 }
 
+/* Make the staged file at `path` the slot's package. */
+static bool commit_file(const char *slot, const char *path, char *error,
+                        size_t capacity) {
+  char committed[SLOT_PATH_BYTES];
+  if (!launcher_host_slot_path(slot, PACKAGE_NAME, committed,
+                               sizeof committed)) {
+    remove(path);
+    snprintf(error, capacity, "install: bad slot");
+    return false;
+  }
+  remove(committed);
+  if (rename(path, committed) != 0) {
+    remove(path);
+    snprintf(error, capacity, "install: the package could not be committed");
+    return false;
+  }
+  return true;
+}
+
 bool link_host_install(const char *slot, const char *path, uint64_t hash,
                        LauncherPackage *out, void **held, char *error,
                        size_t error_capacity) {
@@ -524,6 +543,26 @@ bool link_host_install(const char *slot, const char *path, uint64_t hash,
     const uint8_t *stored = NULL;
     const esp_err_t result =
         flash_store_install(slot, keep->bytes, size, out->hash, &stored);
+    /* A package the partition has no pages for, such as one with a native
+     * section, stays a file where it was staged: on the card when one is in
+     * the slot. */
+    if (result == ESP_ERR_NO_MEM) {
+      if (!commit_file(slot, path, error, error_capacity)) {
+        services_host_release(*held);
+        *held = NULL;
+        return false;
+      }
+      if (resident != NULL) {
+        flash_store_remove(slot);
+        resident_drop(resident_in_slot(slot));
+      }
+      ESP_LOGI(
+          TAG,
+          "slot %s: %u KiB kept as a file (%u KiB free on the apps partition)",
+          slot, (unsigned)(size / 1024U),
+          (unsigned)(flash_store_free_bytes() / 1024U));
+      return true;
+    }
     remove(path);
     ResidentPackage entry;
     bool admitted =
@@ -543,28 +582,15 @@ bool link_host_install(const char *slot, const char *path, uint64_t hash,
       flash_store_remove(slot);
     services_host_release(*held);
     *held = NULL;
-    if (result == ESP_ERR_NO_MEM)
-      snprintf(error, error_capacity,
-               "install: no room on the apps partition (%u KiB free)",
-               (unsigned)(flash_store_free_bytes() / 1024));
-    else if (result != ESP_OK)
+    if (result != ESP_OK)
       snprintf(error, error_capacity,
                "install: the apps partition could not be written (%s)",
                esp_err_to_name(result));
     return false;
   }
-  char committed[SLOT_PATH_BYTES];
-  if (!launcher_host_slot_path(slot, PACKAGE_NAME, committed,
-                               sizeof committed)) {
+  if (!commit_file(slot, path, error, error_capacity)) {
     services_host_release(*held);
-    snprintf(error, error_capacity, "install: bad slot");
-    return false;
-  }
-  remove(committed);
-  if (rename(path, committed) != 0) {
-    services_host_release(*held);
-    snprintf(error, error_capacity,
-             "install: the package could not be committed");
+    *held = NULL;
     return false;
   }
   return true;
@@ -1050,10 +1076,10 @@ static void bind_app(void *argument) {
 
 esp_err_t pocketjs_system_bind(JSContext *realm,
                                const pocketjs_system_app_t *app) {
-  if (!started || realm == NULL || app == NULL)
+  if (!started || app == NULL)
     return ESP_ERR_INVALID_ARG;
   system_run(bind_app, (void *)app);
-  return system_qjs_install(realm, app->launcher);
+  return realm == NULL ? ESP_OK : system_qjs_install(realm, app->launcher);
 }
 
 static void unbind(void *unused) {
@@ -1124,6 +1150,27 @@ bool pocketjs_system_app_worker_bytecode(const pocketjs_system_app_t *app,
                                          size_t *size) {
   return app != NULL && envelope != NULL && size != NULL &&
          package_worker_bytecode(&app->package, envelope, size);
+}
+
+bool pocketjs_system_app_native(const pocketjs_system_app_t *app,
+                                const uint8_t **image, size_t *size) {
+  return app != NULL && image != NULL && size != NULL &&
+         package_native(&app->package, image, size);
+}
+
+void pocketjs_system_app_release_native(pocketjs_system_app_t *app) {
+  if (app == NULL || app->owned == NULL || app->package.native_length == 0)
+    return;
+  /* Only the envelope's hash follows the last section. */
+  const size_t at = app->package.native_offset;
+  if (at + app->package.native_length + 16U < app->package.size)
+    return;
+  /* Shrinking a block leaves it where it is. */
+  uint8_t *kept =
+      heap_caps_realloc(app->owned, at, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  assert(kept == app->owned);
+  (void)kept;
+  app->package.native_length = 0;
 }
 
 bool pocketjs_system_online(void) { return wifi_online(); }

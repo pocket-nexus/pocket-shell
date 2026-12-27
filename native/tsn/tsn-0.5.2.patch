@@ -1,0 +1,1127 @@
+diff -ruN a/tsn2_acccnt.h b/tsn2_acccnt.h
+--- a/tsn2_acccnt.h
++++ b/tsn2_acccnt.h
+@@ -106,7 +106,7 @@
+     tsn2_ain_busy = 0;
+   }
+ }
+-#if TSN2_RT_UNIT && !defined(__APPLE__)
++#if TSN2_RT_UNIT && !defined(__APPLE__) && !defined(TSN2_CONSOLE)
+ #include <sys/random.h>
+ #include <sys/time.h>
+ #include <stdarg.h>
+diff -ruN a/tsn2_async.h b/tsn2_async.h
+--- a/tsn2_async.h
++++ b/tsn2_async.h
+@@ -9,7 +9,12 @@
+ #define TSN2_ASYNC_H
+ #include <time.h>
+ 
+-typedef union { double d; bool b; uint64_t u; TsnV v; TsnV *c; } TsnSlot2;   // (written whole: a bool as u)
++#ifdef TSN2_BE_HOST
++typedef union { double d; struct { uint8_t pad_[7]; bool b; }; uint64_t u; TsnV v; TsnV *c; } TsnSlot2;
++#else
++typedef union { double d; bool b; uint64_t u; TsnV v; TsnV *c; } TsnSlot2;
++#endif
++   // (written whole: a bool as u)
+ // a promise reaction: what runs when the promise settles. A await's reaction is the suspended frame itself (TsnGFrame2 starts
+ // with these fields; a frame awaits one promise at a time), the others are TsnThen2 or TsnAllReact2 blocks.
+ typedef struct TsnReact2 {
+@@ -148,7 +153,7 @@
+   tsn2_visit_v(&fr->this_);
+   TsnV *w = (TsnV *)(void *)fr;
+   for (uint32_t i = (uint32_t)(offsetof(TsnGFrame2, s) / 8); i < fr->nw; i++) {
+-    if (w[i] >> 48) tsn2_visit_v(&w[i]); else tsn2_gc_conservative(w[i]);
++    tsn2_gc_cons_word(&w[i]);
+   }
+ }
+ TSN2_GC_KIND(TSN2_K_GEN, tsn2_gen_trace)
+@@ -466,7 +471,7 @@
+   tsn2_mq_seen = tsn2_mq_tail;
+ }
+ #define TSN2_NEWC(T) ((T *)tsn2_alloc(TSN2_GK_CONS, sizeof(T)))
+-#define TSN2_NEWR(T) ((T *)tsn2_alloc(TSN2_GK_REFS, sizeof(T)))
++#define TSN2_NEWR(T) ((T *)tsn2_alloc(TSN2_GK_PTRS, sizeof(T)))
+ 
+ TSN2_VAR TsnHC2 *tsn2_prom_hc; TSN2_VAR TsnObj2 *tsn2_prom_proto; TSN2_VAR TsnV tsn2_promise_ctor;
+ // promises rejected with no handler, in order (Node's pendingUnhandledRejections)
+@@ -557,7 +562,7 @@
+   s->handled = true;
+ }
+ TSN2_FN TsnReact2 *tsn2_then_new(uint32_t rkind, TsnV onf, TsnV onr, TsnV derived) {
+-  TsnThen2 *t = (TsnThen2 *)tsn2_alloc(TSN2_GK_REFS, rkind == TSN2_R_CAP ? sizeof(TsnThen2) : offsetof(TsnThen2, cres));
++  TsnThen2 *t = (TsnThen2 *)tsn2_alloc(TSN2_GK_PTRS, rkind == TSN2_R_CAP ? sizeof(TsnThen2) : offsetof(TsnThen2, cres));
+   t->r.rkind = rkind; t->onf = tsn2_isfn(onf) ? onf : TSN2_UNDEF; t->onr = tsn2_isfn(onr) ? onr : TSN2_UNDEF; t->derived = derived;
+   return &t->r;
+ }
+@@ -589,8 +594,8 @@
+ }
+ TSN2_FN void tsn2_resolving_fns(TsnV p, TsnV *res, TsnV *rej) {
+   TsnV env[2] = { p, TSN2_FALSE };
+-  *res = tsn2_closure(tsn2_resfn_resolve, "", 2, (TsnV *const *)env);
+-  *rej = tsn2_closure(tsn2_resfn_reject, "", 1, (TsnV *const *)res);
++  *res = tsn2_closure(tsn2_resfn_resolve, "", 2, env);
++  *rej = tsn2_closure(tsn2_resfn_reject, "", 1, res);
+ }
+ 
+ // ======================= async functions (27.7) and async generators (27.6) =======================
+@@ -674,7 +679,7 @@
+         TsnV p = tsn2_promise_resolve(q->value);
+         if (tsn2_pend) { fr->gstate = 3; tsn2_agen_complete(fr, true, tsn2_catch(), true); continue; }
+         TsnV env[1] = { (TsnV)(uintptr_t)TSN2_AF(fr) };
+-        tsn2_then(p, tsn2_closure(tsn2_agen_ret_f, "", 1, (TsnV *const *)env), tsn2_closure(tsn2_agen_ret_r, "", 1, (TsnV *const *)env));
++        tsn2_then(p, tsn2_closure(tsn2_agen_ret_f, "", 1, env), tsn2_closure(tsn2_agen_ret_r, "", 1, env));
+         return;
+       }
+       if (q->kind == 1) tsn2_agen_complete(fr, true, q->value, true);
+@@ -1264,7 +1269,7 @@
+   if (!tsn2_prom_isctor(c)) { tsn2_throw_type_r("%s", "Promise resolve or reject function is not callable"); return TSN2_UNDEF; }
+   TsnV init[2] = { TSN2_UNDEF, TSN2_UNDEF };
+   TsnV cell = tsn2_new_arr(2, init);
+-  TsnV ex = tsn2_closure(tsn2_cap_exec, "", 1, (TsnV *const *)&cell);
++  TsnV ex = tsn2_closure(tsn2_cap_exec, "", 1, &cell);
+   TsnV p = tsn2_construct(c, 1, &ex, c, tsn2_k("Promise")); if (tsn2_pend) return TSN2_UNDEF;
+   TsnArr2 *a = (TsnArr2 *)tsn2_o(cell);
+   *res = tsn2_arr_get(a, 0); *rej = tsn2_arr_get(a, 1);
+@@ -1306,7 +1311,7 @@
+   TsnV v = argc ? argv[0] : TSN2_UNDEF;
+   TsnV r = tsn2_call(f->env[0], TSN2_UNDEF, 0, NULL); if (tsn2_pend) return TSN2_UNDEF;
+   TsnV p = tsn2_promise_resolve(r); if (tsn2_pend) return TSN2_UNDEF;
+-  TsnV k = tsn2_closure(rejected ? tsn2_fin_thrower : tsn2_fin_value, "", 1, (TsnV *const *)&v);
++  TsnV k = tsn2_closure(rejected ? tsn2_fin_thrower : tsn2_fin_value, "", 1, &v);
+   return tsn2_invoke_then(p, k, TSN2_UNDEF);
+ }
+ TSN2_FN TsnV tsn2_fin_then(struct TsnFn2 *f, TsnV t, int argc, const TsnV *argv) { (void)t; return tsn2_fin_step(f, argc, argv, false); }
+@@ -1315,7 +1320,7 @@
+   (void)f; TsnV onf = argc ? argv[0] : TSN2_UNDEF;
+   if (!tsn2_isobj(t)) { tsn2_raise(TSN2_E_TYPE, "Promise.prototype.finally called on a non-object"); return TSN2_UNDEF; }
+   if (!tsn2_isfn(onf)) return tsn2_invoke_then(t, onf, onf);
+-  return tsn2_invoke_then(t, tsn2_closure(tsn2_fin_then, "", 1, (TsnV *const *)&onf), tsn2_closure(tsn2_fin_catch, "", 1, (TsnV *const *)&onf));
++  return tsn2_invoke_then(t, tsn2_closure(tsn2_fin_then, "", 1, &onf), tsn2_closure(tsn2_fin_catch, "", 1, &onf));
+ }
+ TSN2_FN TsnV tsn2_p_resolve(struct TsnFn2 *f, TsnV t, int argc, const TsnV *argv) {
+   (void)f; TsnV x = argc ? argv[0] : TSN2_UNDEF;
+@@ -1427,8 +1432,8 @@
+       }
+       TsnV cell = (TsnV)(uintptr_t)tsn2_cell(TSN2_FALSE);
+       TsnV env[4] = { (TsnV)(uintptr_t)st, tsn2_num(i), cell, tsn2_num(mode == 0 ? 0 : mode == 1 ? 1 : 3) };
+-      TsnV elem = tsn2_closure(tsn2_all_elem, "", 4, (TsnV *const *)env);
+-      if (mode == 1) { TsnV env2[4] = { env[0], env[1], cell, tsn2_num(2) }; onf = elem; onr = tsn2_closure(tsn2_all_elem, "", 4, (TsnV *const *)env2); }
++      TsnV elem = tsn2_closure(tsn2_all_elem, "", 4, env);
++      if (mode == 1) { TsnV env2[4] = { env[0], env[1], cell, tsn2_num(2) }; onf = elem; onr = tsn2_closure(tsn2_all_elem, "", 4, env2); }
+       else if (mode == 3) { onr = elem; }
+       else onf = elem;
+     }
+@@ -1471,8 +1476,16 @@
+   tsn2_bputs(&b, "UnhandledPromiseRejection: This error originated either by throwing inside of an async function without a catch block, or by rejecting a promise which was not handled with .catch(). The promise rejected with the reason \"");
+   tsn2_inspect_buf(&b, reason, true);  // noSideEffectsToString: strings as they are
+   tsn2_bputs(&b, "\".\n    at tsn2_run_loop {\n  code: 'ERR_UNHANDLED_REJECTION'\n}\n\n");
++#ifdef TSN2_CONSOLE
++  extern void aot_log(const char *msg);
++  tsn2_bput(&b, "", 1);
++  if (b.p) aot_log(b.p);
++  free(b.p);
++  return;
++#else
+   fwrite(b.p, 1, b.n, stderr); fflush(stderr); free(b.p);
+   exit(1);
++#endif
+ }
+ 
+ // the runtime's malloc'd tables of GC pointers: unhandled rejections, timers and immediates
+diff -ruN a/tsn2_bytes.h b/tsn2_bytes.h
+--- a/tsn2_bytes.h
++++ b/tsn2_bytes.h
+@@ -103,7 +103,11 @@
+ TSN2_FN TsnV __tsn2_bytes_init(TsnV ab_proto) { tsn2_abuf_hc = tsn2_bytes_root(tsn2_o(ab_proto), TSN2_K_ABUF); return TSN2_UNDEF; }
+ TSN2_FN TsnV __tsn2_dv_init(TsnV dv_proto) { tsn2_dv_root = tsn2_bytes_root(tsn2_o(dv_proto), TSN2_K_BYTES); return TSN2_UNDEF; }
+ 
++#if SIZE_MAX > 0xffffffffu
+ #define TSN2_BYTES_MAX ((size_t)1 << 32)   // Node's kMaxLength is 2^53-1; here one buffer stays below 4 GiB
++#else   // a 32-bit size_t: 1 << 32 is 0 there, and this many 8-byte elements still fit
++#define TSN2_BYTES_MAX ((size_t)1 << 28)
++#endif
+ // zero: false when the caller writes all n bytes itself before the program sees them (a raw block is never read by the collector)
+ TSN2_FN TsnV tsn2_abuf_new_z(TsnHC2 *h, size_t n, bool zero) {
+   if (!h) h = tsn2_abuf_hc ? tsn2_abuf_hc : tsn2_bytes_root(tsn2_object_proto, TSN2_K_ABUF);
+@@ -498,10 +502,10 @@
+   switch (ek) {
+     case TSN2_EK_I8: return (int8_t)*q;
+     case TSN2_EK_U8: return *q;
+-    case TSN2_EK_I16: { uint16_t x; memcpy(&x, q, 2); if (!le) x = __builtin_bswap16(x); return (int16_t)x; }
+-    case TSN2_EK_U16: { uint16_t x; memcpy(&x, q, 2); if (!le) x = __builtin_bswap16(x); return x; }
+-    case TSN2_EK_I32: { uint32_t x; memcpy(&x, q, 4); if (!le) x = __builtin_bswap32(x); return (int32_t)x; }
+-    default: { uint32_t x; memcpy(&x, q, 4); if (!le) x = __builtin_bswap32(x); return x; }
++    case TSN2_EK_I16: { uint16_t x; memcpy(&x, q, 2); if (TSN2_SWAP(le)) x = __builtin_bswap16(x); return (int16_t)x; }
++    case TSN2_EK_U16: { uint16_t x; memcpy(&x, q, 2); if (TSN2_SWAP(le)) x = __builtin_bswap16(x); return x; }
++    case TSN2_EK_I32: { uint32_t x; memcpy(&x, q, 4); if (TSN2_SWAP(le)) x = __builtin_bswap32(x); return (int32_t)x; }
++    default: { uint32_t x; memcpy(&x, q, 4); if (TSN2_SWAP(le)) x = __builtin_bswap32(x); return x; }
+   }
+ }
+ static inline __attribute__((always_inline)) int32_t tsn2p_dvli32(const uint8_t *p, int64_t off, uint32_t ek, bool le) {
+@@ -510,8 +514,8 @@
+ static inline __attribute__((always_inline)) double tsn2p_dvld(const uint8_t *p, int64_t off, uint32_t ek, bool le) {
+   const uint8_t *q = p + off;
+   switch (ek) {
+-    case TSN2_EK_F32: { uint32_t u; memcpy(&u, q, 4); if (!le) u = __builtin_bswap32(u); float f; memcpy(&f, &u, 4); return tsn2_canon((double)f); }
+-    case TSN2_EK_F64: { uint64_t u; memcpy(&u, q, 8); if (!le) u = __builtin_bswap64(u); double d; memcpy(&d, &u, 8); return tsn2_canon(d); }
++    case TSN2_EK_F32: { uint32_t u; memcpy(&u, q, 4); if (TSN2_SWAP(le)) u = __builtin_bswap32(u); float f; memcpy(&f, &u, 4); return tsn2_canon((double)f); }
++    case TSN2_EK_F64: { uint64_t u; memcpy(&u, q, 8); if (TSN2_SWAP(le)) u = __builtin_bswap64(u); double d; memcpy(&d, &u, 8); return tsn2_canon(d); }
+     default: return (double)tsn2p_dvli(p, off, ek, le);
+   }
+ }
+@@ -846,7 +850,7 @@
+   int64_t j;
+   if (tsn2_isnum(offv) && tsn2p_index_of(tsn2_d(offv), &j) && es <= 4 && (uint64_t)j < TSN2_BYTES_MAX && (size_t)j + es <= tsn2_ta_bytes(tsn2_ta(v))) {
+     const uint8_t *p = tsn2_ta_ptr(tsn2_ta(v)) + j;
+-    bool swap = le == TSN2_FALSE || le == TSN2_UNDEF || !tsn2_truthy(le);
++    bool swap = TSN2_SWAP(tsn2_truthy(le));
+     uint32_t x;
+     if (es == 4) { memcpy(&x, p, 4); if (swap) x = __builtin_bswap32(x); }
+     else if (es == 2) { uint16_t y; memcpy(&y, p, 2); if (swap) y = __builtin_bswap16(y); x = y; }
+@@ -865,7 +869,7 @@
+   TsnTA2 *t = tsn2_ta(v);
+   if (off + es > tsn2_ta_bytes(t)) return tsn2_bytes_err(TSN2_B_RANGE, "ERR_OUT_OF_RANGE", "Offset is outside the bounds of the DataView");
+   uint8_t b[8]; memcpy(b, tsn2_ta_ptr(t) + off, es);
+-  if (!little) for (size_t i = 0; i < es / 2; i++) { uint8_t x = b[i]; b[i] = b[es - 1 - i]; b[es - 1 - i] = x; }
++  if (TSN2_SWAP(little)) for (size_t i = 0; i < es / 2; i++) { uint8_t x = b[i]; b[i] = b[es - 1 - i]; b[es - 1 - i] = x; }
+   return tsn2_ek_get(b, ek);
+ }
+ // __tsn2_dv_get at its call site in a block a loop runs (src/emit_c.rs LOp::Native, emit_c_cold.rs; v1 read DataView words inline): the element kind is the lib's
+@@ -884,7 +888,7 @@
+       TsnTA2 *t = tsn2_ta(v); int64_t j;
+       if (tsn2p_index_of(tsn2_d(offv), &j) && j >= 0 && (uint64_t)j + es <= tsn2_ta_bytes(t)) {
+         const uint8_t *p = tsn2_ta_ptr(t) + j;
+-        bool swap = le != TSN2_TRUE;
++        bool swap = TSN2_SWAP(le == TSN2_TRUE);
+         uint32_t x;
+         if (es == 4) { memcpy(&x, p, 4); if (swap) x = __builtin_bswap32(x); }
+         else if (es == 2) { uint16_t y; memcpy(&y, p, 2); if (swap) y = __builtin_bswap16(y); x = y; }
+@@ -933,7 +937,7 @@
+   TsnTA2 *t = tsn2_ta(v);
+   if (off + es > tsn2_ta_bytes(t)) return tsn2_bytes_err(TSN2_B_RANGE, "ERR_OUT_OF_RANGE", "Offset is outside the bounds of the DataView");
+   uint8_t b[8]; tsn2_ek_put(b, ek == TSN2_EK_U8C ? TSN2_EK_U8 : ek, el);
+-  if (!little) for (size_t i = 0; i < es / 2; i++) { uint8_t x = b[i]; b[i] = b[es - 1 - i]; b[es - 1 - i] = x; }
++  if (TSN2_SWAP(little)) for (size_t i = 0; i < es / 2; i++) { uint8_t x = b[i]; b[i] = b[es - 1 - i]; b[es - 1 - i] = x; }
+   memcpy(tsn2_ta_ptr(t) + off, b, es);
+   return TSN2_UNDEF;
+ }
+diff -ruN a/tsn2_census.h b/tsn2_census.h
+--- a/tsn2_census.h
++++ b/tsn2_census.h
+@@ -22,7 +22,7 @@
+   default: return NULL;
+   }
+ }
+-#ifdef __APPLE__
++#if defined(__APPLE__) || defined(TSN2_CONSOLE)
+ void tsn2_census_report(void) {}
+ #else
+ #include <malloc.h>
+diff -ruN a/tsn2_closed.h b/tsn2_closed.h
+--- a/tsn2_closed.h
++++ b/tsn2_closed.h
+@@ -11,6 +11,11 @@
+ TSN2_VAR uint64_t tsn2_cw_hits;
+ TSN2_FN TSN2_RCOLD void tsn2_cw_report(void) { fprintf(stderr, "tsn: closed world: %llu computed-key reads yielded a built-in prototype, the global object or a defining built-in\n", (unsigned long long)tsn2_cw_hits); }
+ TSN2_FN __attribute__((noinline, cold)) void tsn2_cw_hit(TsnV k) {
++#ifdef TSN2_CONSOLE
++  (void)k;
++  tsn2_cw_hits++;
++  return;
++#endif
+   if (!tsn2_cw_on || tsn2_sealon) return;   // (sealed: reads are allowed)
+   const char *e = getenv("TSN2_CLOSED_COUNT");
+   if (e && *e == '1') { if (!tsn2_cw_hits++) atexit(tsn2_cw_report); return; }
+@@ -29,6 +34,11 @@
+ TSN2_FN TSN2_RCOLD void tsn2_cw_greport(void) { fprintf(stderr, "tsn: closed world: %llu computed-key writes reached a built-in global object\n", (unsigned long long)tsn2_cw_ghits); }
+ TSN2_FN __attribute__((noinline, cold)) void tsn2_cw_gwrite(TsnV o, TsnV k) {
+   (void)o;
++#ifdef TSN2_CONSOLE
++  (void)k;
++  tsn2_cw_ghits++;
++  return;
++#endif
+   if (!tsn2_cw_on || !tsn2_cw_ck) return;   // (sealed: tsn2_seal_write)
+   const char *e = getenv("TSN2_CLOSED_COUNT");
+   if (e && *e == '1') { if (!tsn2_cw_ghits++) atexit(tsn2_cw_greport); return; }
+@@ -175,6 +185,10 @@
+   return false;
+ }
+ TSN2_FN __attribute__((noinline, cold)) void tsn2_seal_write(TsnObj2 *p, TsnStr2 *k, const char *op) {
++#ifdef TSN2_CONSOLE
++  (void)p; (void)k; (void)op;
++  return;
++#endif
+   bool lib = !tsn2_cw_on;
+   if (lib && !tsn2_seal_started) return;   // (the runtime's own setup)
+   const char *e = lib ? getenv("TSN2_SEAL_LIB") : NULL;
+diff -ruN a/tsn2_coll.h b/tsn2_coll.h
+--- a/tsn2_coll.h
++++ b/tsn2_coll.h
+@@ -195,7 +195,7 @@
+ }
+ // the epoch ends: what happened to the positions is rem
+ TSN2_FN void tsn2_coll_epoch(TsnColl2 *c, uint32_t *rem) {
+-  TsnCollEp2 *n = (TsnCollEp2 *)tsn2_alloc(TSN2_GK_REFS, sizeof *n), *e = c->ep;
++  TsnCollEp2 *n = (TsnCollEp2 *)tsn2_alloc(TSN2_GK_PTRS, sizeof *n), *e = c->ep;
+   if (e) { e->rem = rem; tsn2_wb(&e->rem); e->next = n; tsn2_wb(&e->next); }
+   c->ep = n; tsn2_wb(&c->ep);
+ }
+diff -ruN a/tsn2_console_host.h b/tsn2_console_host.h
+--- a/tsn2_console_host.h
++++ b/tsn2_console_host.h
+@@ -0,0 +1,168 @@
++// tsn2_console_host.h: stands in for tsn2_node.h where there is no operating
++// system to speak of. Files, processes and sockets answer with fixed values.
++#ifndef TSN2_CONSOLE_HOST_H
++#define TSN2_CONSOLE_HOST_H
++
++#include <stdint.h>
++#include <stddef.h>
++#include <stdlib.h>
++#include <stdio.h>
++#include <string.h>
++#include <errno.h>
++#include <time.h>
++
++TSN2_FN char *tsn2_node_utf8(TsnV v, size_t *n) {
++  TsnBuf2 b = {0};
++  tsn2_str_utf8out(&b, tsn2_s(tsn2_isstr(v) ? v : tsn2_tostr(v)));
++  if (n) *n = b.n;
++  tsn2_bput(&b, "", 1);
++  return b.p;
++}
++TSN2_FN TsnV tsn2_node_from_utf8(const char *p, size_t n) { return tsn2_sv(tsn2_str_utf8(p, n)); }
++TSN2_FN char *tsn2_node_cstr(TsnV v) { return tsn2_node_utf8(v, NULL); }
++TSN2_FN TsnV tsn2_node_str(const char *p) { return tsn2_node_from_utf8(p, strlen(p)); }
++TSN2_FN int tsn2_node_int(TsnV v) { return (int)tsn2_toi32(tsn2_tonum(v)); }
++
++TSN2_FN TsnV *tsn2_node_vals(size_t n) {
++  TsnV *a = (TsnV *)malloc(sizeof(TsnV) * (n ? n : 1));
++  for (size_t i = 0; i < n; i++) a[i] = TSN2_UNDEF;
++  return a;
++}
++TSN2_FN TsnV tsn2_node_strs(int n, const char *const *v) {
++  TsnV *a = tsn2_node_vals((size_t)(n > 0 ? n : 0));
++  TSN2_TMP_ROOTS(a, n > 0 ? n : 0);
++  for (int i = 0; i < n; i++) a[i] = tsn2_node_str(v[i]);
++  TsnV r = tsn2_new_arr((uint32_t)n, a);
++  free(a);
++  return r;
++}
++
++TSN2_FN void tsn2_node_throw(int e, const char *syscall, TsnV path, TsnV dest) {
++  (void)path; (void)dest;
++  char msg[128];
++  snprintf(msg, sizeof msg, "errno %d in %s", e, syscall ? syscall : "io");
++  tsn2_raise(TSN2_E_ERROR, msg);
++}
++
++// Node error & object helpers referenced by built-in prelude modules
++TSN2_FN TsnV __tsn2_err_code_header(TsnV e, TsnV code) { (void)e; (void)code; return TSN2_UNDEF; }
++TSN2_FN TsnV __tsn2_errname(TsnV e) { (void)e; return tsn2_node_str("EINVAL"); }
++TSN2_FN TsnV __tsn2_errmsg(TsnV e) { (void)e; return tsn2_node_str("error"); }
++TSN2_FN TsnV __tsn2_kind(TsnV v) { return tsn2_num(tsn2_isobj(v) ? (double)tsn2_o(v)->hc->kind : -1.0); }
++TSN2_VAR TsnHC2 *tsn2_console_nullroot;
++TSN2_FN TsnV __tsn2_null_object(void) {
++  if (!tsn2_console_nullroot) tsn2_console_nullroot = tsn2_hc_newroot(4, TSN2_K_PLAIN, NULL);
++  return tsn2_ov(tsn2_obj_alloc(tsn2_console_nullroot));
++}
++TSN2_FN TsnV __tsn2_unsupported(TsnV what) {
++  char *w = tsn2_node_cstr(what);
++  tsn2_unsup(w);
++  free(w);
++  return TSN2_UNDEF;
++}
++
++// Process / OS / timing stubs
++TSN2_FN TsnV __tsn2_argv(void) {
++  static const char *const av[2] = { "app", "app" };
++  return tsn2_node_strs(2, av);
++}
++TSN2_FN TsnV __tsn2_environ(void) { return tsn2_new_arr(0, NULL); }
++TSN2_FN TsnV __tsn2_cwd(void) { return tsn2_node_str("/app"); }
++TSN2_FN TsnV __tsn2_chdir(TsnV dir) { (void)dir; return TSN2_UNDEF; }
++TSN2_FN TsnV __tsn2_setenv(TsnV k, TsnV v) { (void)k; (void)v; return TSN2_TRUE; }
++TSN2_FN TsnV __tsn2_unsetenv(TsnV k) { (void)k; return TSN2_TRUE; }
++TSN2_FN TsnV __tsn2_pid(void) { return tsn2_num(1.0); }
++TSN2_FN TsnV __tsn2_ppid(void) { return tsn2_num(0.0); }
++TSN2_FN TsnV __tsn2_id(TsnV which) { (void)which; return tsn2_num(0.0); }
++TSN2_FN TsnV __tsn2_uname(void) {
++  static const char *const uv[5] = { "Console", "console", "1", "console", "console" };
++  return tsn2_node_strs(5, uv);
++}
++TSN2_FN TsnV __tsn2_exit(TsnV code) { (void)code; return TSN2_UNDEF; }
++TSN2_FN TsnV __tsn2_std_write(TsnV fd, TsnV s) {
++  size_t n; char *t = tsn2_node_utf8(s, &n);
++  if (tsn2_node_int(fd) == 2) { tsn2_flush(); fwrite(t, 1, n, stderr); fflush(stderr); }
++  else tsn2_out(t, n);
++  free(t);
++  return TSN2_TRUE;
++}
++TSN2_FN TsnV __tsn2_emit_warning_text(TsnV text) {
++  char *t = tsn2_node_cstr(text);
++  fprintf(stderr, "[tsn-warn] %s\n", t);
++  free(t);
++  return TSN2_UNDEF;
++}
++TSN2_VAR struct timespec tsn2_console_t0;
++TSN2_VAR int tsn2_console_t0_ready;
++TSN2_FN TsnV __tsn2_hrtime(void) {
++  struct timespec t; tsn2_clock_mono(&t);
++  TsnV a[2] = { tsn2_num((double)t.tv_sec), tsn2_num((double)t.tv_nsec) };
++  return tsn2_new_arr(2, a);
++}
++TSN2_FN TsnV __tsn2_since_start_ms(void) {
++  struct timespec t; tsn2_clock_mono(&t);
++  if (!tsn2_console_t0_ready) { tsn2_console_t0 = t; tsn2_console_t0_ready = 1; }
++  return tsn2_num((double)(t.tv_sec - tsn2_console_t0.tv_sec) * 1e3 + (double)(t.tv_nsec - tsn2_console_t0.tv_nsec) / 1e6);
++}
++TSN2_FN TsnV __tsn2_isatty(TsnV fd) { (void)fd; return TSN2_FALSE; }
++TSN2_FN TsnV __tsn2_hostname(void) { return tsn2_node_str("console"); }
++TSN2_FN TsnV __tsn2_pw_home(void) { return tsn2_node_str("/app"); }
++TSN2_FN TsnV __tsn2_ncpu(void) { return tsn2_num(1.0); }
++TSN2_FN TsnV __tsn2_clk_tck(void) { return tsn2_num(100.0); }
++TSN2_FN TsnV __tsn2_read_text(TsnV path) { (void)path; return TSN2_UNDEF; }
++TSN2_FN TsnV __tsn2_getpriority(TsnV pid) { (void)pid; return tsn2_num(0.0); }
++TSN2_FN TsnV __tsn2_setpriority(TsnV pid, TsnV prio) { (void)pid; (void)prio; return TSN2_UNDEF; }
++TSN2_FN TsnV __tsn2_available_memory(void) { return tsn2_num(48.0 * 1024.0 * 1024.0); }
++TSN2_FN TsnV __tsn2_constrained_memory(void) { return tsn2_num(64.0 * 1024.0 * 1024.0); }
++TSN2_FN TsnV __tsn2_memory_usage(void) {
++  size_t open = tsn2_gc.hole_start && tsn2_gc.top > tsn2_gc.hole_start ? (size_t)(tsn2_gc.top - tsn2_gc.hole_start) : 0;
++  size_t nspan = tsn2_gc.nlo && tsn2_gc.nhi > tsn2_gc.nlo ? (size_t)(tsn2_gc.nhi - tsn2_gc.nlo) : 0;
++  TsnV a[3] = { tsn2_num(0), tsn2_num((double)((size_t)(tsn2_gc.hi - tsn2_gc.lo) + nspan)), tsn2_num((double)(tsn2_gc.used + tsn2_gc.nursery_bytes + open)) };
++  return tsn2_new_arr(3, a);
++}
++TSN2_FN TsnV __tsn2_rusage(void) {
++  TsnV a[16];
++  for (int i = 0; i < 16; i++) a[i] = tsn2_num(0);
++  return tsn2_new_arr(16, a);
++}
++TSN2_FN TsnV __tsn2_umask(TsnV mask) { (void)mask; return tsn2_num(022); }
++TSN2_FN TsnV __tsn2_set_exit_hook(TsnV fn) { (void)fn; return TSN2_UNDEF; }
++TSN2_FN TsnV __tsn2_set_uncaught_hook(TsnV fn) { (void)fn; return TSN2_UNDEF; }
++TSN2_FN TsnV __tsn2_signal_set(TsnV s, TsnV on, TsnV fn) { (void)s; (void)on; (void)fn; return TSN2_FALSE; }
++TSN2_FN TsnV __tsn2_kill(TsnV pid, TsnV sig) { (void)pid; (void)sig; return TSN2_FALSE; }
++
++// Inspect & formatting (uses tsn2_inspect.h already included by tsn2.h)
++TSN2_FN TsnV __tsn2_inspect(TsnV v) { TsnSB2 b = {0}; tsn2_inspect_into(&b, v, 2, false); return tsn2_sv(tsn2_sb_done(&b)); }
++TSN2_FN TsnV __tsn2_inspect_opts(TsnV v, TsnV depth, TsnV hidden, TsnV brk, TsnV compact, TsnV colors) {
++  double d = tsn2_tonum(depth); int di = d < 0 || d > 1e6 ? 1000000 : (int)d;
++  double bl = tsn2_tonum(brk); int bi = bl != bl ? 80 : bl > 1e9 ? 1000000000 : bl < 1 ? 1 : (int)bl;
++  double cd = tsn2_tonum(compact); int ci = !(cd >= 1) ? -1 : cd > 1e6 ? 1000000 : (int)cd;
++  TsnSB2 b = {0}; tsn2_inspect_into3(&b, v, di, tsn2_truthy(hidden), bi, ci, tsn2_truthy(colors));
++  return tsn2_sv(tsn2_sb_done(&b));
++}
++TSN2_FN TsnV __tsn2_inspect_call(TsnV v, TsnV opts, TsnV depth, TsnV colors) {
++  TsnV a[4] = { v, opts, depth, colors };
++  return tsn2_inspect_call(4, a);
++}
++
++// Optional ICU / IDNA / OpenSSL stubs (referenced only by unused Node URL/Intl/crypto prelude paths)
++TSN2_FN TsnV __tsn2_icu_default_en_us(void) { return TSN2_TRUE; }
++TSN2_FN TsnV __tsn2_icu_locale(TsnV op, TsnV s) { (void)op; return tsn2_isstr(s) ? s : tsn2_node_str("en-US"); }
++TSN2_FN TsnV __tsn2_icu_collate(TsnV av, TsnV bv, TsnV strength) {
++  (void)strength;
++  int c = tsn2_str_cmp(tsn2_tostr_s(av), tsn2_tostr_s(bv));
++  return tsn2_num(c < 0 ? -1.0 : c > 0 ? 1.0 : 0.0);
++}
++TSN2_FN TsnV __tsn2_icu_number(TsnV x, TsnV opt) { (void)opt; return tsn2_tostr(x); }
++TSN2_FN TsnV __tsn2_net_idna(TsnV domain, TsnV unicode) { (void)unicode; return domain; }
++TSN2_FN TsnV __tsn2_ossl_cipher_names(void) { return tsn2_new_arr(0, NULL); }
++TSN2_FN TsnV __tsn2_ossl_key_equal(TsnV a, TsnV b, TsnV priv) { (void)a; (void)b; (void)priv; return TSN2_FALSE; }
++
++#include "tsn2_bytes.h"
++#include "tsn2_elem.h"
++#include "tsn2_js.h"
++
++// The app's own natives: one `TsnV __tsn2_<name>(TsnV, ...)` declaration each.
++#include "aot_natives.h"
++
++#endif
+diff -ruN a/tsn2_date.h b/tsn2_date.h
+--- a/tsn2_date.h
++++ b/tsn2_date.h
+@@ -129,16 +129,23 @@
+ }
+ // seconds local time is ahead of UTC at an instant (seconds since 1970)
+ TSN2_FN double tsn2_tz_offset_sec(double sec) {
++#ifdef TSN2_CONSOLE
++  (void)sec; return 0;
++#else
+   tsn2_tz_check();
+   time_t t = (time_t)sec; struct tm tm;
+   if (!localtime_r(&t, &tm)) return 0;
+   return (double)tm.tm_gmtoff;
++#endif
+ }
+ // whether local time at an instant is daylight saving time in ICU's terms (same rule as rt/tsn_time.h tsn_tz_isdst_at:
+ // compare with instants within a year whose DST flag differs; the one ahead is DST; if none differ follow the C library)
+ TSN2_FN bool tsn2_isdst_at(time_t t);
+ TSN2_FN bool tsn2_tz_isdst(double sec) { tsn2_tz_check(); return tsn2_isdst_at((time_t)sec); }
+ TSN2_FN bool tsn2_isdst_at(time_t t) {
++#ifdef TSN2_CONSOLE
++  (void)t; return false;
++#else
+   struct tm tm; if (!localtime_r(&t, &tm)) return false;
+   bool found = false; long other = 0;
+   for (int i = -24; i <= 24; i++) {
+@@ -150,6 +157,7 @@
+   }
+   if (!found) return tm.tm_isdst > 0;
+   return tm.tm_gmtoff > other;
++#endif
+ }
+ // milliseconds local time is ahead of UTC at instant t (UTC ms); instants outside the valid range ask at the boundary.
+ // The zone is fixed at first use, so what is remembered stays valid: for a span of three days its offset, when it is the same
+@@ -795,9 +803,13 @@
+ }
+ // seconds zone is ahead of UTC at an instant (seconds), and whether that is daylight saving time (tsn2_tz_isdst's rule)
+ TSN2_FN TsnV __tsn2_dtf_offset_in(TsnV zone, TsnV sec) {
++#ifdef TSN2_CONSOLE
++  (void)zone; (void)sec; return tsn2_num(0);
++#else
+   char *sv = tsn2_dtf_enter(tsn2_tonum(zone)); time_t t = (time_t)tsn2_tonum(sec); struct tm tm;
+   double r = localtime_r(&t, &tm) ? (double)tm.tm_gmtoff : 0;
+   tsn2_dtf_leave(sv); return tsn2_num(r);
++#endif
+ }
+ TSN2_FN TsnV __tsn2_dtf_isdst_in(TsnV zone, TsnV sec) {
+   char *sv = tsn2_dtf_enter(tsn2_tonum(zone));
+diff -ruN a/tsn2_dict.h b/tsn2_dict.h
+--- a/tsn2_dict.h
++++ b/tsn2_dict.h
+@@ -114,7 +114,7 @@
+   while (kcap < n1 + n1 / 2) kcap *= 2;
+   if (!tsn2_dict_tomb) { TsnStr2 *t = tsn2_s(tsn2_new_private(tsn2_cs("#deleted"))); tsn2_dict_tomb = t; }
+   TsnDict2 *d = (TsnDict2 *)tsn2_alloc(TSN2_GK_CONS, sizeof(TsnDict2));
+-  TsnStr2 **ks = (TsnStr2 **)tsn2_alloc(TSN2_GK_REFS, sizeof(TsnStr2 *) * kcap);
++  TsnStr2 **ks = (TsnStr2 **)tsn2_alloc(TSN2_GK_PTRS, sizeof(TsnStr2 *) * kcap);
+   uint8_t *at = NULL;
+   uint32_t any = 0;
+   for (uint32_t i = 0; old->attr && i < n; i++) any |= old->attr[i];
+@@ -151,7 +151,7 @@
+     if (d->ntomb * 4 >= d->h.nkeys) tsn2_dict_compact(o);
+     else {
+       uint32_t kc = d->kcap * 2;
+-      TsnStr2 **ks = (TsnStr2 **)tsn2_alloc(TSN2_GK_REFS, sizeof(TsnStr2 *) * kc);
++      TsnStr2 **ks = (TsnStr2 **)tsn2_alloc(TSN2_GK_PTRS, sizeof(TsnStr2 *) * kc);
+       o = tsn2_o(ov); d = tsn2_dict_of(o->hc);
+       memcpy(ks, d->h.keys, sizeof(TsnStr2 *) * d->h.nkeys);
+       if (d->h.attr) {
+diff -ruN a/tsn2_exc.h b/tsn2_exc.h
+--- a/tsn2_exc.h
++++ b/tsn2_exc.h
+@@ -309,8 +309,16 @@
+     if (!tsn2_isobj(v)) tsn2_bputs(&b, "(Use `node --trace-uncaught ...` to show where the exception was thrown)\n");
+     tsn2_bputs(&b, "\n");
+   }
++#ifdef TSN2_CONSOLE
++  extern void aot_log(const char *msg);
++  tsn2_bput(&b, "", 1);
++  if (b.p) aot_log(b.p);
++  free(b.p);
++  return;
++#else
+   fwrite(b.p, 1, b.n, stderr); fflush(stderr); free(b.p);
+   exit(code);
++#endif
+ }
+ 
+ // ---- data-driven dynamic module-graph evaluation (src/hir_meta.rs eval_graph; docs/REPORT-v2size.md §11) ----
+diff -ruN a/tsn2_gc.h b/tsn2_gc.h
+--- a/tsn2_gc.h
++++ b/tsn2_gc.h
+@@ -50,7 +50,9 @@
+ // epoch value and sweeps the whole heap, coalescing free neighbours.
+ #ifndef TSN2_GC_H
+ #define TSN2_GC_H
++#ifndef TSN2_CONSOLE
+ #include <sys/mman.h>
++#endif
+ #include <time.h>
+ 
+ // TSN2_GK_CONS: a runtime struct mixing values, raw block pointers and raw numbers (generator frames, timers): words tagged
+@@ -58,6 +60,11 @@
+ // TSN2_GK_REFS: a runtime struct whose words are values, pointers to blocks (their payloads) and small numbers (promise states,
+ // reactions, jobs)
+ enum { TSN2_GK_FREE = 0, TSN2_GK_OBJ = 1, TSN2_GK_STR = 2, TSN2_GK_VALS = 3, TSN2_GK_RAW = 4, TSN2_GK_CONS = 5, TSN2_GK_REFS = 6 };
++// With 32-bit pointers a word of a struct can hold two of them, or one and a number, so its words do not tell which slots to
++// update when a block moves: TSN2_GK_REFS structs are allocated as TSN2_GK_CONS there, and each half of a word that is no
++// tagged value is a conservative pointer.
++#define TSN2_PTR32 (sizeof(void *) == 4)
++#define TSN2_GK_PTRS (TSN2_PTR32 ? TSN2_GK_CONS : TSN2_GK_REFS)
+ // header mark bits: low 2 bits = epoch (0 young; 1 or 2 old epoch); bit 2 = permanent pin; bit 3 = forwarded;
+ // bit 4 = transient conservative pin (cleared each major GC); bit 5 = nursery CONS logged
+ #define TSN2_M_EPOCH 3u
+@@ -65,7 +72,11 @@
+ #define TSN2_M_FWD   8u
+ #define TSN2_M_TPIN  16u
+ // block header: payload words, kind (TSN2_GK_*), mark (TSN2_M_* flags + epoch)
++#ifdef TSN2_BE_HOST   // written as one word: words | kind << 32 | mark << 40 | aux << 48
++typedef struct TsnGcHdr2 { uint16_t aux; uint8_t mark, kind; uint32_t words; } TsnGcHdr2;
++#else
+ typedef struct TsnGcHdr2 { uint32_t words; uint8_t kind, mark; uint16_t aux; } TsnGcHdr2;
++#endif
+ #define TSN2_HDR(p) ((TsnGcHdr2 *)(void *)(p) - 1)
+ // The origin census (TSN_V2_ACC_ORIGIN=1 at build time, rt/tsn2_acccnt.h): an object made by the runtime itself is marked
+ // with a reserved origin in its header's aux (unused for every block but arrays). Nothing in an ordinary build.
+@@ -97,7 +108,14 @@
+ #define TSN2_CARD_SHIFT 7
+ #endif
+ #define TSN2_CARD_BYTES ((size_t)1 << TSN2_CARD_SHIFT)
++#ifdef TSN2_CONSOLE
++#ifndef TSN2_CONSOLE_HEAP
++#define TSN2_CONSOLE_HEAP (32u << 20)
++#endif
++#define TSN2_HEAP_RESERVE ((size_t)TSN2_CONSOLE_HEAP)
++#else
+ #define TSN2_HEAP_RESERVE (16ull << 30)
++#endif
+ #define TSN2_NBUCKET 128             // exact free lists for blocks of 1..127 granules (8 bytes, header included)
+ #define TSN2_NBIN 128                // larger ones: lists by size, four per power of two (tsn2_bin)
+ #define TSN2_LARGE_BYTES (32u << 10) // larger blocks get a block of their own (not bumped through a hole)
+@@ -107,7 +125,14 @@
+ // Dedicated nursery (Bartlett mostly-copying): page-tiled contiguous region separate from [lo, hi)
+ #define TSN2_NPAGE_SHIFT 12
+ #define TSN2_NPAGE_BYTES ((size_t)1 << TSN2_NPAGE_SHIFT)   // 4 KiB nursery page granularity
++#ifdef TSN2_CONSOLE
++#ifndef TSN2_CONSOLE_NURSERY
++#define TSN2_CONSOLE_NURSERY (4u << 20)
++#endif
++#define TSN2_NURSERY_DEF_RESERVE ((size_t)TSN2_CONSOLE_NURSERY)
++#else
+ #define TSN2_NURSERY_DEF_RESERVE (512ull << 20)            // 512 MiB virtual nursery reservation (MAP_NORESERVE)
++#endif
+ #define TSN2_NCHUNK_BYTES (32u << 10)                      // 32 KiB start-bit stride within nursery bump runs
+ #define TSN2_PROMO_GRANULES 8192                           // 64 KiB dense sequential promotion chunks in old space
+ 
+diff -ruN a/tsn2_gc_impl.h b/tsn2_gc_impl.h
+--- a/tsn2_gc_impl.h
++++ b/tsn2_gc_impl.h
+@@ -17,7 +17,13 @@
+ //   TSN2_GC=0          never collect (allocation only)
+ #ifndef TSN2_GC_IMPL_H
+ #define TSN2_GC_IMPL_H
++#ifdef TSN2_CONSOLE
++#include <malloc.h>
++#include <setjmp.h>
++#include <unistd.h>
++#else
+ #include <sys/resource.h>
++#endif
+ #ifdef __APPLE__
+ #include <mach-o/getsect.h>
+ #include <mach-o/ldsyms.h>
+@@ -40,6 +46,12 @@
+ TSN2_FN uint64_t tsn2_gc_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000000u + (uint64_t)t.tv_nsec; }
+ 
+ TSN2_FN void *tsn2_gc_map(size_t n) {
++#ifdef TSN2_CONSOLE
++  void *p = memalign(65536, n);
++  if (!p) tsn2_gc_die("cannot reserve the heap");
++  memset(p, 0, n);
++  return p;
++#else
+ #ifndef MAP_ANONYMOUS
+ #define MAP_ANONYMOUS MAP_ANON
+ #endif
+@@ -49,6 +61,7 @@
+   void *p = mmap(NULL, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+   if (p == MAP_FAILED) tsn2_gc_die("cannot reserve the heap");
+   return p;
++#endif
+ }
+ // a size from the environment: bytes, or with a K / M / G suffix (KB, MiB, ... too: TSN2_GC_NURSERY=256MB is 256 MiB, not 256 bytes)
+ TSN2_FN size_t tsn2_gc_envsize(const char *n, size_t def) {
+@@ -65,7 +78,12 @@
+ TSN2_VAR size_t tsn2_gc_mid_bytes;                      // free bytes in large-buffer bins [TSN2_MID_LO, TSN2_MID_HI) (32..256 KiB)
+ #define TSN2_MID_LO 20u                                 // tsn2_bin(4096)  = 32 KiB
+ #define TSN2_MID_HI 32u                                 // tsn2_bin(32768) = 256 KiB
+-#define TSN2_MID_CAP (16u << 20)                        // drain 32..256 KiB bins before carving >= 256 KiB once surplus exceeds 16 MiB
++#ifdef TSN2_CONSOLE   // the desktop policy pads the heap in steps of 12 to 16 MiB; the whole console heap is about that size
++#define TSN2_PADS 3
++#else
++#define TSN2_PADS 0
++#endif
++#define TSN2_MID_CAP ((16u << 20) >> TSN2_PADS)                        // drain 32..256 KiB bins before carving >= 256 KiB once surplus exceeds 16 MiB
+ // Transparent huge pages: reserve MADV_HUGEPAGE for the contiguous dedicated nursery so transient churn runs on 2 MiB
+ // pages with minimal TLB/page-fault overhead; keep old space under MADV_NOHUGEPAGE so 4 KiB interior page releases
+ // return RSS cleanly without khugepaged re-collapsing fragmented runs. While idle, nursery also switches to NOHUGEPAGE
+@@ -292,7 +310,8 @@
+ static inline char *tsn2_bin_take(size_t g, unsigned from) { return tsn2_bin_take_lim(g, from, TSN2_NBIN); }
+ TSN2_FN char *tsn2_top_take(size_t g) {
+   char *h = tsn2_gc.hi;
+-  if ((size_t)(h - tsn2_gc.lo) + g * 8 > TSN2_HEAP_RESERVE) { tsn2_flush(); fputs("tsn: out of memory\n", stderr); exit(134); }
++  if ((size_t)(h - tsn2_gc.lo) + g * 8 > TSN2_HEAP_RESERVE) { tsn2_flush(); fprintf(stderr, "tsn: out of memory: %zu bytes wanted, heap spans %zu, live %zu\n", g * 8, (size_t)(h - tsn2_gc.lo), (size_t)tsn2_gc.used);
++    exit(134); }
+   tsn2_gc.hi = h + g * 8;
+   tsn2_start_set(h);
+   return h;
+@@ -408,7 +427,7 @@
+ TSN2_FN char *tsn2_promo_chunk_take(size_t g, size_t *have) {
+   size_t want = g > TSN2_PROMO_GRANULES ? g : TSN2_PROMO_GRANULES;
+   char *h = NULL;
+-  if (tsn2_gc_mid_bytes > (4u << 20)) h = tsn2_bin_take_lim(g, TSN2_MID_LO, TSN2_MID_HI);
++  if (tsn2_gc_mid_bytes > ((4u << 20) >> TSN2_PADS)) h = tsn2_bin_take_lim(g, TSN2_MID_LO, TSN2_MID_HI);
+   if (!h && g <= TSN2_HOLE_MAX) {
+     unsigned b_4k = tsn2_bin(TSN2_HOLE_GRANULES / 8);   // bin 8 (4 KiB)
+     if (g < TSN2_NBUCKET) {
+@@ -423,7 +442,7 @@
+       for (size_t f = TSN2_HOLE_GRANULES / 16; !h && f >= TSN2_NBUCKET; f /= 2) h = tsn2_bin_take_lim(g, tsn2_bin(f), b_4k);
+     }
+   }
+-  if (!h && tsn2_gc.smallg * 8 > (2u << 20)) {
++  if (!h && tsn2_gc.smallg * 8 > ((2u << 20) >> TSN2_PADS)) {
+     char *bh = tsn2_promo_bucket_take(g > 16 ? g : 16, have);
+     if (bh) return bh;
+   }
+@@ -451,9 +470,9 @@
+   }
+ }
+ TSN2_FN char *tsn2_promo_alloc(size_t g) {
+-  if (g < TSN2_NBUCKET && tsn2_gc.smallg * 8 > (2u << 20)) {
++  if (g < TSN2_NBUCKET && tsn2_gc.smallg * 8 > ((2u << 20) >> TSN2_PADS)) {
+     if (tsn2_gc.bucket[g]) return tsn2_bucket_take(g);
+-    if (tsn2_gc.smallg * 8 > (4u << 20) && g + TSN2_HOLE_MIN < TSN2_NBUCKET) {
++    if (tsn2_gc.smallg * 8 > ((4u << 20) >> TSN2_PADS) && g + TSN2_HOLE_MIN < TSN2_NBUCKET) {
+       unsigned minb = (unsigned)(g + TSN2_HOLE_MIN);
+       for (unsigned w = minb >> 6; w < TSN2_NBUCKET / 64; w++) {
+         uint64_t m = tsn2_gc.bktmap[w];
+@@ -881,6 +900,11 @@
+   tsn2_gc_mark(h + 8);
+ }
+ static inline void tsn2_gc_conservative(uint64_t w) { tsn2_gc_conservative_ex(w, TSN2_M_PIN); }
++static inline bool tsn2_gc_tagged(uint64_t w) { uint64_t t = w >> 48; return TSN2_PTR32 ? t - TSN2_BIG <= 3 : t != 0; }   // a word of a CONS block: a value?
++static inline void tsn2_gc_cons_word(TsnV *s) {
++  if (tsn2_gc_tagged(*s)) { tsn2_visit_v(s); return; }
++  if (TSN2_PTR32) { tsn2_gc_conservative((uint32_t)*s); tsn2_gc_conservative(*s >> 32); } else tsn2_gc_conservative(*s);
++}
+ // the inline slots of an object: slot cap-1 is the overflow array's pointer when the class has more keys than slots
+ TSN2_FN void tsn2_visit_inline(TsnObj2 *o, uint32_t cap) {
+   TsnHC2 *hc = o->hc;
+@@ -905,7 +929,7 @@
+   }
+   case TSN2_GK_CONS: {   // (a value's block needs no search)
+     TsnV *s = (TsnV *)p;
+-    for (uint32_t i = 0; i < h->words; i++) { if (s[i] >> 48) tsn2_visit_v(&s[i]); else tsn2_gc_conservative(s[i]); }
++    for (uint32_t i = 0; i < h->words; i++) tsn2_gc_cons_word(&s[i]);
+     return;
+   }
+   case TSN2_GK_REFS: {
+@@ -984,7 +1008,17 @@
+   uintptr_t a = (uintptr_t)(w & TSN2_PTRMASK);
+   return (a - lo < n) || (a - nlo < nn);
+ }
++// 32-bit pointers: every aligned half word, which is also the pointer of a tagged value
++static inline void tsn2_scan_half_words(uintptr_t a, uintptr_t b) {
++  uintptr_t lo = (uintptr_t)tsn2_gc.lo, n = tsn2_gc.phase == 1 && !tsn2_gc.nyoung && tsn2_gc.nlo ? 0 : (uintptr_t)(tsn2_gc.hi - tsn2_gc.lo);
++  uintptr_t nlo = (uintptr_t)tsn2_gc.nlo, nn = nlo ? (uintptr_t)(tsn2_gc.nhi - tsn2_gc.nlo) : 0;
++  for (a = (a + 3) & ~(uintptr_t)3; a + 4 <= b; a += 4) {
++    uint32_t w = *(volatile const uint32_t *)a;
++    if (__builtin_expect(w - lo < n || w - nlo < nn, 0)) tsn2_gc_conservative_ex(w, TSN2_M_TPIN);
++  }
++}
+ TSN2_FN void tsn2_scan_range(const char *a, const char *b) {
++  if (TSN2_PTR32) { tsn2_scan_half_words((uintptr_t)a, (uintptr_t)b); return; }
+   uintptr_t nlo = (uintptr_t)tsn2_gc.nlo, nn = tsn2_gc.nlo ? (uintptr_t)(tsn2_gc.nhi - tsn2_gc.nlo) : 0;
+   const uint64_t *p = (const uint64_t *)(((uintptr_t)a + 7) & ~(uintptr_t)7);
+   const uint64_t *e = (const uint64_t *)((uintptr_t)b & ~(uintptr_t)7);
+@@ -1051,6 +1085,10 @@
+   unsigned long dsz = 0;
+   const char *dd = (const char *)getsegmentdata(&_mh_execute_header, "__DATA_DIRTY", &dsz);
+   if (dd && dsz) tsn2_scan_statics_span(dd, dd + dsz);
++#elif defined(TSN2_CONSOLE) && !defined(__linux__)
++  // the console link script brackets the program's own writable data (console/ps3/aot/link.py)
++  extern char aot_statics_begin[], aot_statics_end[];
++  tsn2_scan_statics_span(aot_statics_begin, aot_statics_end);
+ #else
+   if (!__data_start || !_end) return;
+   tsn2_scan_statics_span(__data_start, _end);
+@@ -1060,6 +1098,7 @@
+ // the machine stack from this frame up to main's (the caller spilled the callee-saved registers into its frame)
+ TSN2_FN __attribute__((noinline)) void tsn2_scan_stack(void) {
+   uintptr_t a = ((uintptr_t)__builtin_frame_address(0)) & ~(uintptr_t)7, b = (uintptr_t)tsn2_gc.stack_base;
++  if (TSN2_PTR32) { tsn2_scan_half_words(a, b); return; }
+   uintptr_t lo = (uintptr_t)tsn2_gc.lo, n = (uintptr_t)(tsn2_gc.hi - tsn2_gc.lo);
+   uintptr_t nlo = (uintptr_t)tsn2_gc.nlo, nn = tsn2_gc.nlo ? (uintptr_t)(tsn2_gc.nhi - tsn2_gc.nlo) : 0;
+   if (tsn2_gc.phase == 1 && !tsn2_gc.nyoung && nn) {
+@@ -1130,7 +1169,9 @@
+     }
+   }
+   for (uint32_t i = 0; i < nw; i++) {
+-    if (!(w[i] >> 48)) { if (mark_live) tsn2_gc_conservative(w[i]); else tsn2_gc_pin_only(w[i]); }
++    if (tsn2_gc_tagged(w[i])) continue;
++    if (TSN2_PTR32) for (int half = 0; half < 64; half += 32) { uint64_t p32 = (uint32_t)(w[i] >> half); if (mark_live) tsn2_gc_conservative(p32); else tsn2_gc_pin_only(p32); }
++    else if (mark_live) tsn2_gc_conservative(w[i]); else tsn2_gc_pin_only(w[i]);
+   }
+ }
+ TSN2_FN void tsn2_visit_exact_roots(void) {
+@@ -1175,7 +1216,7 @@
+   }
+ }
+ // old-to-young edges: the old blocks overlapping dirty cards (value arrays: the slots inside the card). Clears the cards.
+-typedef uint64_t __attribute__((may_alias)) TsnWord2;
++typedef uintptr_t __attribute__((may_alias)) TsnWord2;   // (the runs sorted are pointers and pairs of them)
+ #include "tsn2_gchist.h"
+ TSN2_FN void tsn2_run_sort(TsnWord2 *v, size_t n, size_t w);
+ // Gather dirty old-space cards once (clearing them); in Phase 1 pin conservative targets of old CONS/GEN blocks on them.
+@@ -1260,7 +1301,10 @@
+ }
+ // return the pages strictly inside [a, b) to the system (they read back as zero on Linux), when they are at least `min` bytes
+ TSN2_FN void tsn2_gc_release_min(char *a, char *b, size_t min) {
+-#ifdef __APPLE__
++#ifdef TSN2_CONSOLE
++  uintptr_t pa = ((uintptr_t)a + 4095) & ~(uintptr_t)4095, pb = (uintptr_t)b & ~(uintptr_t)4095;
++  (void)pa; (void)pb; (void)min;   // a console heap is resident: there is nothing to give back
++#elif defined(__APPLE__)
+   uintptr_t pg = (uintptr_t)sysconf(_SC_PAGESIZE);
+   if (pg < 4096) pg = 16384;
+   uintptr_t pa = ((uintptr_t)a + pg - 1) & ~(pg - 1), pb = (uintptr_t)b & ~(pg - 1);
+@@ -1308,7 +1352,7 @@
+   if (m >= n) return m;
+   if (v[m * w] >= v[i * w]) { while (m < n && v[m * w] >= v[(m - 1) * w]) m++; return m; }
+   while (m < n && v[m * w] < v[(m - 1) * w]) m++;
+-  for (size_t a = i, b = m - 1; a < b; a++, b--) for (size_t x = 0; x < w; x++) { uint64_t t = v[a * w + x]; v[a * w + x] = v[b * w + x]; v[b * w + x] = t; }
++  for (size_t a = i, b = m - 1; a < b; a++, b--) for (size_t x = 0; x < w; x++) { TsnWord2 t = v[a * w + x]; v[a * w + x] = v[b * w + x]; v[b * w + x] = t; }
+   return m;
+ }
+ TSN2_FN void tsn2_run_sort(TsnWord2 *v, size_t n, size_t w) {
+@@ -1317,7 +1361,7 @@
+   for (;;) {
+     size_t i = 0, m = tsn2_run_end(src, n, w, 0);
+     if (m >= n) break;
+-    if (!buf) { buf = (TsnWord2 *)malloc(n * w * 8); if (!buf) tsn2_oom(); }
++    if (!buf) { buf = (TsnWord2 *)malloc(n * w * sizeof *buf); if (!buf) tsn2_oom(); }
+     dst = src == v ? buf : v;
+     for (;;) {
+       size_t j = m < n ? tsn2_run_end(src, n, w, m) : m, a = i, b = m, o = i;
+@@ -1326,14 +1370,14 @@
+         else { for (size_t x = 0; x < w; x++) dst[o * w + x] = src[b * w + x]; b++; }
+         o++;
+       }
+-      if (a < m) memcpy(dst + o * w, src + a * w, (m - a) * w * 8);
+-      else if (b < j) memcpy(dst + o * w, src + b * w, (j - b) * w * 8);
++      if (a < m) memcpy(dst + o * w, src + a * w, (m - a) * w * sizeof *dst);
++      else if (b < j) memcpy(dst + o * w, src + b * w, (j - b) * w * sizeof *dst);
+       if (j >= n) break;
+       i = j; m = tsn2_run_end(src, n, w, i);
+     }
+     src = dst;
+   }
+-  if (src != v) memcpy(v, src, n * w * 8);
++  if (src != v) memcpy(v, src, n * w * sizeof *v);
+   free(buf);
+ }
+ // mark (1) / unmark (0) the pages of the young ranges in ymap
+@@ -1738,7 +1782,7 @@
+     tsn2_gc_next_pin_pages = np_next > np_min ? np_next : np_min;
+     tsn2_gc_idle_pin_pages = tsn2_gc.npinned_pages + tsn2_gc.npinned_pages / 4 + ((4u << 20) >> TSN2_NPAGE_SHIFT);
+   }
+-#ifdef __APPLE__
++#if defined(__APPLE__) || defined(TSN2_CONSOLE)   // (released pages do not read back as zero)
+   memset(tsn2_live, 0, ((size_t)(top - tsn2_gc.lo) >> 7) + 8);
+ #endif
+   tsn2_gc_release_min((char *)tsn2_live, (char *)tsn2_live + ((size_t)(top - tsn2_gc.lo) >> 7) + 4096, 0);
+@@ -1787,11 +1831,11 @@
+   }
+   // Cap next_span to max(span_goal, live * 1.5 + young_budget + 12 MiB) instead of ratcheting span_after + next_major;
+   // if span_after already exceeds the cap (pinned high-address survivor), give modest headroom so we don't thrash.
+-  size_t span_cap = live + live / 2 + (12u << 20) + tsn2_gc.young_budget;
++  size_t span_cap = live + live / 2 + ((12u << 20) >> TSN2_PADS) + tsn2_gc.young_budget;
+   if (span_goal > span_cap) span_cap = span_goal;
+-  size_t span_pad = tsn2_gc.next_major / 2 > (16u << 20) ? tsn2_gc.next_major / 2 : (16u << 20);
++  size_t span_pad = tsn2_gc.next_major / 2 > ((16u << 20) >> TSN2_PADS) ? tsn2_gc.next_major / 2 : ((16u << 20) >> TSN2_PADS);
+   tsn2_gc_next_span = span_after <= span_cap ? span_cap : span_after + span_pad;
+-  size_t idle_pad = live / 4 + (16u << 20);
++  size_t idle_pad = live / 4 + ((16u << 20) >> TSN2_PADS);
+   tsn2_gc_idle_span = span_after + idle_pad > span_goal ? span_after + idle_pad : span_goal;
+   TSN2_PH(5, tp);
+   tsn2_gc.phase = 0;
+@@ -2148,10 +2192,13 @@
+           (tsn2_gc.alloc_bytes + pending + 0.0) / 1048576, tsn2_gc.freed_minor / 1048576.0, tsn2_gc.peak / 1048576.0,
+           (unsigned long long)tsn2_gc.stack_hits, (unsigned long long)tsn2_gc.n_cards, (unsigned long long)tsn2_gc.n_walk,
+           (unsigned long long)tsn2_gc.n_promoted, (unsigned long long)tsn2_gc.n_pinned_evac, tsn2_gc.npinned_pages);
++#ifdef TSN2_CONSOLE
++  fprintf(stderr, "gc: conservative .data/.bss scan %.1f ms\n", tsn2_ns_statics / 1e6);
++#elif defined(__APPLE__)
+   struct rusage ru; getrusage(RUSAGE_SELF, &ru);
+-#ifdef __APPLE__
+   fprintf(stderr, "gc: page faults %ld; conservative .data/.bss scan %.1f ms (%.1f MB)\n", ru.ru_minflt, tsn2_ns_statics / 1e6, (double)tsn2_statics_bytes() / 1e6);
+ #else
++  struct rusage ru; getrusage(RUSAGE_SELF, &ru);
+   fprintf(stderr, "gc: page faults %ld; conservative .data/.bss scan %.1f ms (%.1f MB)\n", ru.ru_minflt, tsn2_ns_statics / 1e6, (double)(_end - __data_start) / 1e6);
+ #endif
+   double run = (tsn2_gc_ns() - tsn2_gc.ns_start) / 1e6, gc = (tsn2_gc.ns_minor + tsn2_gc.ns_major) / 1e6;
+diff -ruN a/tsn2_lib_str.h b/tsn2_lib_str.h
+--- a/tsn2_lib_str.h
++++ b/tsn2_lib_str.h
+@@ -269,8 +269,10 @@
+ // eight units from b[i] (n in all; past them 0), and the top bit of those that are letters of the other case (all below 0x80)
+ static inline uint64_t tsn2_ascii8(const char *b, uint32_t n, uint32_t i) {
+   uint64_t c = 0;
+-  if (n - i >= 8) memcpy(&c, b + i, 8);
+-  else for (uint32_t k = n; k > i; k--) c = c << 8 | (uint8_t)b[k - 1];
++#ifndef TSN2_BE_HOST
++  if (n - i >= 8) memcpy(&c, b + i, 8); else
++#endif
++  for (uint32_t k = n - i >= 8 ? i + 8 : n; k > i; k--) c = c << 8 | (uint8_t)b[k - 1];
+   return c;
+ }
+ static inline uint64_t tsn2_case8(uint64_t c, int upper) {
+diff -ruN a/tsn2_linkage.h b/tsn2_linkage.h
+--- a/tsn2_linkage.h
++++ b/tsn2_linkage.h
+@@ -52,6 +52,12 @@
+ #define TSN2_I(...) __VA_ARGS__
+ #define TSN2_RT_UNIT 1
+ #endif
++#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
++#define TSN2_SWAP(le) (!!(le))   // big-endian machine: little-endian data is swapped
++#define TSN2_BE_HOST 1
++#else
++#define TSN2_SWAP(le) (!(le))
++#endif
+ #ifdef __APPLE__
+ #define TSN2_WEAK_REF __attribute__((weak_import))
+ #define TSN2_SEC_BOUNDS(ty, name) \
+diff -ruN a/tsn2_loop.h b/tsn2_loop.h
+--- a/tsn2_loop.h
++++ b/tsn2_loop.h
+@@ -38,6 +38,9 @@
+ #include <signal.h>
+ #include <time.h>
+ #include <unistd.h>
++#ifdef TSN2_CONSOLE
++#include <sys/types.h>
++#else
+ #ifdef __APPLE__
+ #include <sys/event.h>
+ #else
+@@ -46,6 +49,7 @@
+ #endif
+ #include <sys/types.h>
+ #include <sys/wait.h>
++#endif
+ 
+ enum { TSN2_IO_R = 1, TSN2_IO_W = 2, TSN2_IO_ERR = 4 };
+ typedef void (*TsnIoCb2)(void *ud, int fd, int events);
+@@ -77,7 +81,7 @@
+ TSN2_FN void tsn2_ticks_and_rejections(void);
+ TSN2_FN void tsn2_after_cb(void) { tsn2_job_done(); tsn2_ticks_and_rejections(); }
+ 
+-#ifndef __APPLE__
++#if !defined(__APPLE__) && !defined(TSN2_CONSOLE)
+ TSN2_FN uint32_t tsn2_ep_events(int ev) { return (ev & TSN2_IO_R ? EPOLLIN | EPOLLRDHUP : 0) | (ev & TSN2_IO_W ? EPOLLOUT : 0); }
+ #endif
+ 
+@@ -89,7 +93,11 @@
+   for (TsnClose2 *c = tsn2_closes; c; c = c->next) tsn2_visit_v(&c->actx);
+ }
+ TSN2_FNS void tsn2_loop_roots(void) { static bool on; if (!on) { on = true; tsn2_gc_tracer(tsn2_loop_trace, NULL); } }
+-#ifdef __APPLE__
++#ifdef TSN2_CONSOLE
++TSN2_FN int tsn2_io_watch(int fd, int events, TsnIoCb2 cb, void *ud, TsnV keep) { (void)fd; (void)events; (void)cb; (void)ud; (void)keep; errno = ENOSYS; return -1; }
++TSN2_FN void tsn2_io_modify(int h, int events) { (void)h; (void)events; }
++TSN2_FN void tsn2_io_unwatch(int h) { (void)h; }
++#elif defined(__APPLE__)
+ TSN2_FN int tsn2_kq_wait(struct kevent *ev, int max, int ms) {
+   struct timespec ts, *tsp = NULL;
+   if (ms >= 0) { ts.tv_sec = ms / 1000; ts.tv_nsec = (long)(ms % 1000) * 1000000L; tsp = &ts; }
+@@ -190,6 +198,11 @@
+ }
+ 
+ // ---- children ----
++#ifdef TSN2_CONSOLE
++TSN2_FN int tsn2_child_watch(pid_t pid, TsnChildCb2 cb, void *ud, TsnV keep) { (void)pid; (void)cb; (void)ud; (void)keep; errno = ENOSYS; return -1; }
++TSN2_FN void tsn2_child_unwatch(int h) { (void)h; }
++TSN2_FN void tsn2_child_ref(int h, bool ref) { (void)h; (void)ref; }
++#else
+ TSN2_FN void tsn2_child_done(int h, int wstatus) {
+   TsnChild2 *c = &tsn2_ch[h];
+   if (c->io >= 0) tsn2_io_unwatch(c->io);
+@@ -250,6 +263,7 @@
+   TsnChild2 *c = &tsn2_ch[h]; if (!c->live || c->ref == ref) return;
+   c->ref = ref; tsn2_chlive += ref ? 1 : -1;
+ }
++#endif
+ 
+ // ---- the loop's view ----
+ TSN2_FN bool tsn2_loop_ext_alive(void) { return tsn2_wref > 0 || tsn2_chlive > 0 || tsn2_closes; }
+@@ -288,13 +302,17 @@
+ }
+ TSN2_FN TsnV __tsn2_loop_idle_ms(void) { return tsn2_num((double)tsn2_loop_idle_ns / 1e6); }
+ 
+-#ifdef __APPLE__
++#ifdef TSN2_CONSOLE
++typedef struct { uint32_t dummy; } TsnPollEvent2;
++#elif defined(__APPLE__)
+ typedef struct kevent TsnPollEvent2;
+ #else
+ typedef struct epoll_event TsnPollEvent2;
+ #endif
+ TSN2_FN int tsn2_poll_wait(TsnPollEvent2 *ev, int ms) {
+-#ifdef __APPLE__
++#ifdef TSN2_CONSOLE
++  (void)ev; (void)ms; return 0;
++#elif defined(__APPLE__)
+   return tsn2_kq_wait(ev, 64, ms);
+ #else
+   return epoll_wait(tsn2_epfd, ev, 64, ms);
+@@ -315,9 +333,13 @@
+   if (tsn2_epfd < 0 || (!tsn2_wref && !tsn2_chlive && timeout_ms < 0)) {  // unref'd watchers (signals) still fire while timers wait
+     if (timeout_ms > 0) {
+       if (tsn2_on) tsn2_flush();
+-      struct timespec ts = { (time_t)(timeout_ms / 1000), (long)(fmod(timeout_ms, 1000) * 1e6) };
+       uint64_t start = tsn2_loop_ns();
++#ifdef TSN2_CONSOLE
++      usleep((useconds_t)(timeout_ms * 1000.0));
++#else
++      struct timespec ts = { (time_t)(timeout_ms / 1000), (long)(fmod(timeout_ms, 1000) * 1e6) };
+       nanosleep(&ts, NULL);
++#endif
+       tsn2_loop_idle_ns += tsn2_loop_ns() - start;
+     }
+     return;
+@@ -346,7 +368,9 @@
+     tsn2_poll_wall_ms = mono + tsn2_wall_off_ms;
+     tsn2_in_poll = true;
+   }
+-#ifdef __APPLE__
++#ifdef TSN2_CONSOLE
++  (void)n;
++#elif defined(__APPLE__)
+   for (int i = 0; i < n; i++) {
+     uint64_t u = (uint64_t)(uintptr_t)ev[i].udata;
+     int h = (int)(uint32_t)u; uint32_t gen = (uint32_t)(u >> 32);
+diff -ruN a/tsn2_obj.h b/tsn2_obj.h
+--- a/tsn2_obj.h
++++ b/tsn2_obj.h
+@@ -724,15 +724,16 @@
+ TSN2_FN TsnV *tsn2_cell(TsnV v) { TsnV *c = (TsnV *)tsn2_alloc(TSN2_GK_VALS, sizeof(TsnV)); *c = v; return c; }
+ // a function object: [[Call]] entry, [[Construct]] entry (NULL: not a constructor), its instances' capacity hint, closing
+ // over the cells cells[0..n) (a rooted array: the caller's frame). May collect.
+-TSN2_FN TsnV tsn2_closure_c(TsnCode2 code, TsnCtor2 ctor, uint32_t inst_cap, const char *name, uint32_t n, TsnV *const *cells) {
++// (Words, not pointers: a slot captured by value holds the value itself, which a 32-bit pointer cannot carry.)
++TSN2_FN TsnV tsn2_closure_c(TsnCode2 code, TsnCtor2 ctor, uint32_t inst_cap, const char *name, uint32_t n, const TsnV *cells) {
+   TsnFn2 *f = (TsnFn2 *)tsn2_alloc(TSN2_GK_OBJ, sizeof(TsnFn2) + sizeof(TsnV) * n);
+   f->hc = tsn2_hc_fnroot(); f->code = code; f->name = name; f->nenv = n;
+   f->construct = ctor; f->flags = 0; f->inst_cap = inst_cap; f->inst_hc = NULL;
+-  for (uint32_t i = 0; i < n; i++) f->env[i] = (TsnV)(uintptr_t)cells[i];
++  for (uint32_t i = 0; i < n; i++) f->env[i] = cells[i];
+   return tsn2_ov((TsnObj2 *)f);
+ }
+ static inline TsnV tsn2_fn_vmask(TsnV f, uint32_t m) { ((TsnFn2 *)tsn2_o(f))->vmask = m; return f; }   // env slots captured by value (src/mir_capval.rs)
+-TSN2_FN TsnV tsn2_closure(TsnCode2 code, const char *name, uint32_t n, TsnV *const *cells) { return tsn2_closure_c(code, NULL, 0, name, n, cells); }
++TSN2_FN TsnV tsn2_closure(TsnCode2 code, const char *name, uint32_t n, const TsnV *cells) { return tsn2_closure_c(code, NULL, 0, name, n, cells); }
+ // a native closure whose env holds the values vals[0..n) themselves (not cells): built-ins read self_->env[i] as a value
+ // (bound functions, Proxy.revocable's revoke). GC: a tracer must treat such an env as values (REPORT-v2lib "GC").
+ TSN2_FN TsnV tsn2_closure_cv(TsnCode2 code, TsnCtor2 ctor, const char *name, uint32_t n, const TsnV *vals) {
+@@ -748,7 +749,7 @@
+ // is %AsyncFunction.prototype% / %GeneratorFunction.prototype% / %AsyncGeneratorFunction.prototype% (tsn2_fnkind_hc). May collect.
+ TSN2_FN TsnHC2 *tsn2_fnkind_hc(uint32_t flags);   // tsn2_iter_lib.h
+ #define TSN2_FNWORD(cap, ln) ((uint32_t)((cap) > 64 ? 64 : (cap)) << 18 | (uint32_t)(ln))
+-TSN2_FN TsnV tsn2_closure_u(TsnCode2 code, TsnCtor2 ctor, uint32_t w, const char *name, uint32_t n, TsnV *const *cells) {
++TSN2_FN TsnV tsn2_closure_u(TsnCode2 code, TsnCtor2 ctor, uint32_t w, const char *name, uint32_t n, const TsnV *cells) {
+   TsnV f = tsn2_closure_c(code, ctor, w >> 18 & 127, name, n, cells);
+   // bits 16-17 of w: 1 an ordinary function of sloppy code, 2 a generator, 3 an async generator (src/hir_args.rs fn_word)
+   static const uint8_t kinds[4] = { 0, TSN2_FN_SLOPPY, TSN2_FN_GEN, TSN2_FN_GEN | TSN2_FN_AGEN };
+diff -ruN a/tsn2_pack.h b/tsn2_pack.h
+--- a/tsn2_pack.h
++++ b/tsn2_pack.h
+@@ -157,7 +157,7 @@
+ }
+ 
+ // ---- the packed sections ----
+-#if TSN2_RT_UNIT && !defined(__APPLE__)
++#if TSN2_RT_UNIT && !defined(__APPLE__) && !defined(TSN2_CONSOLE)
+ #include <elf.h>
+ #include <fcntl.h>
+ #include <sys/mman.h>
+@@ -167,7 +167,7 @@
+ // the part that starts at `start` (a packed section's __start_ symbol), once; a reader calls it before it reads the section
+ TSN2_VAR const void *tsn2_unpacked[16];
+ TSN2_FN void tsn2_unpack(const void *start) {
+-#if TSN2_RT_UNIT && !defined(__APPLE__)
++#if TSN2_RT_UNIT && !defined(__APPLE__) && !defined(TSN2_CONSOLE)
+   if (!start) return;
+   for (int i = 0; i < 16; i++) { if (tsn2_unpacked[i] == start) return; if (!tsn2_unpacked[i]) { tsn2_unpacked[i] = start; break; } }
+   int fd = open("/proc/self/exe", O_RDONLY | O_CLOEXEC);
+diff -ruN a/tsn2_rt_console.c b/tsn2_rt_console.c
+--- a/tsn2_rt_console.c
++++ b/tsn2_rt_console.c
+@@ -0,0 +1,7 @@
++// The runtime's one translation unit for a console program.
++#define TSN2_MULTI 1
++#define TSN2_RT_IMPL 1
++#define TSN2_GETM_PROTO 1
++#define TSN2_CTR 1
++#include "tsn2.h"
++#include "tsn2_console_host.h"
+diff -ruN a/tsn2_stack.h b/tsn2_stack.h
+--- a/tsn2_stack.h
++++ b/tsn2_stack.h
+@@ -24,6 +24,11 @@
+ #ifndef TSN2_STACK_H
+ #define TSN2_STACK_H
+ #include <unwind.h>
++#ifdef TSN2_CONSOLE
++#include <fcntl.h>
++#include <unistd.h>
++#include <sys/stat.h>
++#else
+ #ifdef __APPLE__
+ #include <mach-o/dyld.h>
+ #include <mach-o/loader.h>
+@@ -35,6 +40,7 @@
+ #include <unistd.h>
+ #include <sys/mman.h>
+ #include <sys/stat.h>
++#endif
+ #include "tsn2_unwind.h"
+ #include "tsn2_pcloc.h"
+ 
+@@ -457,6 +463,12 @@
+     if (tsn2_dw.nrow) qsort(tsn2_dw.row, tsn2_dw.nrow, sizeof(TsnRow2), tsn2_dw_rowcmp);
+   }
+   tsn2_dw.ok = true;
++}
++#elif defined(TSN2_CONSOLE)
++TSN2_FN void tsn2_dw_load(void) {
++  tsn2_dw.loaded = true;
++  if (!tsn2_fns_loaded) tsn2_fns_load();
++  if (!tsn2_pt.loaded) tsn2_pt_load();
+ }
+ #else
+ // an ELF file mapped read-only (NULL: not one)
+diff -ruN a/tsn2_str.h b/tsn2_str.h
+--- a/tsn2_str.h
++++ b/tsn2_str.h
+@@ -38,8 +38,14 @@
+ #include "tsn2_simd.h"   // wide scans (UTF-8 length, search), AVX2 chosen at run time
+ 
+ TSN2_FN void tsn2_flush(void);   // tsn2.h: the stdout buffer
++#ifdef TSN2_CONSOLE
++extern void aot_log(const char *msg);
++TSN2_FN void tsn2_oom(void) { aot_log("tsn: out of memory"); exit(134); }
++TSN2_FN void tsn2_fatal(const char *msg) { tsn2_flush(); if (msg) aot_log(msg); }
++#else
+ TSN2_FN void tsn2_oom(void) { fputs("tsn: out of memory\n", stderr); exit(134); }
+ TSN2_FN void tsn2_fatal(const char *msg) { tsn2_flush(); fprintf(stderr, "%s\n", msg); exit(1); }
++#endif
+ // An operation v2 does not implement yet, never a wrong result:
+ //  tsn2_unsup: a built-in the program called: a catchable Error with the code ERR_TSN_UNSUPPORTED is pending (returns
+ //    undefined), and nothing on stderr — a caught refusal stays silent; TSN_TRACE_UNSUPPORTED=1 (or
+@@ -48,7 +54,11 @@
+ TSN2_FN TsnV tsn2_unsup(const char *what);
+ // TSN_V2_UNSUPPORTED_STACK=1: a refusal also prints the JavaScript stack where it happened (tsn2_err.h sets the hook)
+ TSN2_VAR void (*tsn2_unsupported_hook)(void) TSN2_I(= NULL);
++#ifdef TSN2_CONSOLE
++TSN2_FN void tsn2_unsupported(const char *what) { char m[192]; snprintf(m, sizeof m, "tsn-unsupported: %s", what ? what : "?"); aot_log(m); }
++#else
+ TSN2_FN void tsn2_unsupported(const char *what) { tsn2_flush(); fprintf(stderr, "v2: %s not supported yet\n", what); if (tsn2_unsupported_hook) tsn2_unsupported_hook(); exit(70); }
++#endif
+ 
+ TSN2_FN TsnStr2 *tsn2_salloc1(size_t n) {
+   if (n > (1u << 29) - 24) tsn2_fatal("RangeError: Invalid string length");
