@@ -8,10 +8,10 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "clock.h"
 #include "launcher.h"
 #include "link2_guest.h"
 #include "link_http.h"
-#include "system_internal.h"
 
 static const char *const FEATURES[] = {
     "apps", "runtime", "runtime.remove", "catalog", "install", "net.http",

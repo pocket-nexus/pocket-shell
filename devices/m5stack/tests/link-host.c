@@ -13,6 +13,7 @@
  *
  *   start <url> error <message>          the transport refused the request
  *   status linked | not linked           the link's state after a wait
+ *   clock <ms>                           the time Hub gave at the link
  *   fetch <url> <status> <end> <body>    headers status, end status, body
  *   switch <output>                      a launch the launcher took
  *   end <url> <status> <message>         a request the link ended
@@ -22,6 +23,7 @@
  *   pair <state>                         the pairing's state */
 
 #include <poll.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -152,6 +154,10 @@ bool link_host_remove(const char *slot) {
 }
 
 void link_host_linked(bool up) { (void)up; }
+
+/* The clock Hub's `ready` gave, in place of clock.c. */
+static int64_t hub_clock;
+void clock_from_hub(int64_t utc_ms) { hub_clock = utc_ms; }
 
 bool link_host_ctrl(const char *json, size_t length) {
   (void)json;
@@ -375,6 +381,7 @@ int main(int argc, char **argv) {
   link2_host_init(&config);
   link2_host_guest_begin(&hn);
   printf("status %s\n", await_state("linked", true) ? "linked" : "not linked");
+  printf("clock %lld\n", (long long)hub_clock);
 
   /* Hub performs each request, for the app that runs. */
   fetch("https://companion.pocket/nothing/here");

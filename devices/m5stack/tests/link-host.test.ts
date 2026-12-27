@@ -187,6 +187,8 @@ describe("the Tab5 on Pocket Link 2", () => {
     expect(readdirSync(join(linkDir, "companions"))).toEqual([`${hub.id}.txt`]);
     expect(existsSync(join(linkDir, "device.txt"))).toBe(true);
     expect(lines).toContain("status linked");
+    const clock = Number(lines.find((line) => line.startsWith("clock "))?.slice(6));
+    expect(Math.abs(Date.now() - clock)).toBeLessThan(60_000);
 
     // The handshake's identity and the groups the firmware lists.
     expect(runtime.identity).toEqual({ id: deviceId, name: "Harness", model: "M5Stack Tab5", target: "tab5-home", hostAbi: 7 });
