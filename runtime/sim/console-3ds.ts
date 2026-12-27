@@ -53,6 +53,9 @@ export interface Console3dsOptions {
   /** The primary display's logical size. Default TOP_SCREEN; a PSP is
    *  [480, 272]. */
   primary?: [number, number];
+  /** The host's font pack (PocketJS docs/SYSTEM-FONT.md); without one text
+   *  draws from the baked atlases alone. */
+  systemFont?: Uint8Array;
 }
 
 export interface Console3ds {
@@ -176,7 +179,7 @@ export async function bootConsole3ds(options: Console3dsOptions): Promise<Consol
   const booting = bootBundle({
       js: options.js,
       pak: options.pak,
-      viewport: { width: primary[0], height: primary[1], ...(touchScreen ? { auxiliary: touchScreen } : {}) },
+      viewport: { width: primary[0], height: primary[1], ...(touchScreen ? { auxiliary: touchScreen } : {}), systemFont: options.systemFont },
       ops(ops) {
         ops.appTable = () =>
           JSON.stringify({

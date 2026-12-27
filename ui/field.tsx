@@ -13,7 +13,7 @@
 import { type Accessor } from "solid-js";
 import { Text, View } from "@pocketjs/framework/components";
 import type { OskController } from "@pocketjs/framework/osk";
-import { ellipsize, FONT, toAscii } from "./text.ts";
+import { drawable, ellipsize, FONT } from "./text.ts";
 import type { Press, Target } from "./touch.ts";
 
 export interface FieldProps {
@@ -33,7 +33,7 @@ export interface FieldProps {
 /** What the field shows: the draft while typing, else the value, else the placeholder. */
 export function fieldText(draft: string | null, value: string, placeholder: string, slot: number, width: number): string {
   const text = draft ?? value;
-  if (text) return ellipsize(toAscii(text), slot, width);
+  if (text) return ellipsize(drawable(text), slot, width);
   return draft !== null ? "|" : placeholder;
 }
 

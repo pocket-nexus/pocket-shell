@@ -40,7 +40,7 @@ import {
 } from "@pocket-shell/runtime/wifi";
 import { hostOffsetMinutes } from "@pocket-shell/runtime/clock";
 import { DEFAULT_OFFSET } from "./clock.ts";
-import { toAscii } from "../../../ui/text.ts";
+import { drawable } from "../../../ui/text.ts";
 
 const POLL_FRAMES = 30;
 /** While something is changing (a connection, a pairing), poll faster. */
@@ -153,7 +153,7 @@ export function parseInstallCode(text: string): InstallCode | null {
 export function codeHost(url: string): string {
   const rest = url.slice(url.indexOf("://") + 3);
   const authority = rest.split(/[/?]/)[0] ?? "";
-  return toAscii(authority.slice(authority.lastIndexOf("@") + 1));
+  return drawable(authority.slice(authority.lastIndexOf("@") + 1));
 }
 
 /** The launcher's installer namespace (programs/m5stack-tab5, the launcher
@@ -285,7 +285,7 @@ export function linkOffers(link: LinkStatus): { catalog: boolean; web: boolean }
 const sameJson = <T,>(a: T, b: T) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The 3DS app table as the host writes it, every field kept (the framework's
- *  appTable() keeps only apps/current/resume). Runtime strings fold to ASCII. */
+ *  appTable() keeps only apps/current/resume). Run-time strings are as the host draws them (ui/text.ts). */
 export function readAppTable(): ShellTable {
   const empty: ShellTable = { apps: [], current: "", resume: null, launcher: "", lastError: null };
   const raw = getOps().appTable?.();
@@ -298,15 +298,15 @@ export function readAppTable(): ShellTable {
         .map((app) => ({
           output: app.output!,
           id: app.id ?? app.output!,
-          title: toAscii(app.title ?? app.output!),
-          version: toAscii(app.version ?? ""),
+          title: drawable(app.title ?? app.output!),
+          version: drawable(app.version ?? ""),
           hash: app.hash ?? "",
           bytes: app.bytes ?? 0,
         })),
       current: parsed.current ?? "",
       resume: parsed.resume ?? null,
       launcher: parsed.launcher ?? "",
-      lastError: parsed.lastError ? { output: parsed.lastError.output, message: toAscii(parsed.lastError.message) } : null,
+      lastError: parsed.lastError ? { output: parsed.lastError.output, message: drawable(parsed.lastError.message) } : null,
     };
   } catch {
     return empty;
@@ -317,10 +317,10 @@ function readLink(): LinkStatus {
   const status = linkStatus();
   return {
     ...status,
-    companion: status.companion ? { ...status.companion, name: toAscii(status.companion.name) } : null,
-    paired: status.paired.map((entry) => ({ ...entry, name: toAscii(entry.name) })),
-    device: { ...status.device, name: toAscii(status.device.name), model: toAscii(status.device.model) },
-    error: toAscii(status.error),
+    companion: status.companion ? { ...status.companion, name: drawable(status.companion.name) } : null,
+    paired: status.paired.map((entry) => ({ ...entry, name: drawable(entry.name) })),
+    device: { ...status.device, name: drawable(status.device.name), model: drawable(status.device.model) },
+    error: drawable(status.error),
     // The clock moves on every read; the launcher keeps it apart as a skew
     // (below) so an unchanged link stays equal and nothing redraws for it.
     clock: null,
@@ -331,9 +331,9 @@ function readLink(): LinkStatus {
           pair: {
             ...status.pair,
             leftMs: Math.ceil(status.pair.leftMs / 60_000) * 60_000,
-            hubName: toAscii(status.pair.hubName),
-            error: toAscii(status.pair.error),
-            hubs: status.pair.hubs.map((hub) => ({ ...hub, name: toAscii(hub.name) })),
+            hubName: drawable(status.pair.hubName),
+            error: drawable(status.pair.error),
+            hubs: status.pair.hubs.map((hub) => ({ ...hub, name: drawable(hub.name) })),
           },
         }
       : {}),
@@ -354,10 +354,10 @@ function readWifi(): WifiStatus | null {
   if (!status) return null;
   return {
     ...status,
-    ssid: toAscii(status.ssid),
-    saved: status.saved.map((entry) => ({ ...entry, ssid: toAscii(entry.ssid) })),
-    error: toAscii(status.error),
-    ...(status.networks ? { networks: status.networks.map((network) => ({ ...network, ssid: toAscii(network.ssid) })) } : {}),
+    ssid: drawable(status.ssid),
+    saved: status.saved.map((entry) => ({ ...entry, ssid: drawable(entry.ssid) })),
+    error: drawable(status.error),
+    ...(status.networks ? { networks: status.networks.map((network) => ({ ...network, ssid: drawable(network.ssid) })) } : {}),
   };
 }
 
@@ -466,12 +466,12 @@ export function createShellSystem(): ShellSystem {
         const launcher = table().launcher;
         setCatalog(apps
           .filter((app) => app.output !== launcher)
-          .map((app) => ({ ...app, title: toAscii(app.title), version: toAscii(app.version), summary: toAscii(app.summary) })));
+          .map((app) => ({ ...app, title: drawable(app.title), version: drawable(app.version), summary: drawable(app.summary) })));
         setCatalogState("ready");
       },
       (error: Error) => {
         if (request !== catalogRequest) return;
-        setCatalogError(toAscii(error.message));
+        setCatalogError(drawable(error.message));
         setCatalogState("error");
       },
     );
@@ -580,7 +580,7 @@ export function createShellSystem(): ShellSystem {
       // flight keeps showing its progress.
       const current = installs()[parsed.app];
       if (current && (current.done || current.error)) setInstall(parsed.app, null);
-      setCode({ ...parsed, title: toAscii(parsed.title), uri: uri.replace(/[\r\n ]+$/, ""), host: codeHost(parsed.url) });
+      setCode({ ...parsed, title: drawable(parsed.title), uri: uri.replace(/[\r\n ]+$/, ""), host: codeHost(parsed.url) });
       return true;
     },
     installCode() {
@@ -596,7 +596,7 @@ export function createShellSystem(): ShellSystem {
           setInstall(app, { received: last?.received ?? 0, bytes: last?.bytes ?? 0, error: "", done: true, output });
           setTable(readAppTable());
         },
-        (error: Error) => setInstall(app, { received: 0, bytes: 0, error: toAscii(error.message) || "The install failed", done: false }),
+        (error: Error) => setInstall(app, { received: 0, bytes: 0, error: drawable(error.message) || "The install failed", done: false }),
       );
     },
     refresh() {
@@ -613,7 +613,7 @@ export function createShellSystem(): ShellSystem {
           setInstall(app.id, { received: app.bytes, bytes: app.bytes, error: "", done: true, output });
           setTable(readAppTable());
         },
-        (error: Error) => setInstall(app.id, { received: 0, bytes: app.bytes, error: toAscii(error.message), done: false }),
+        (error: Error) => setInstall(app.id, { received: 0, bytes: app.bytes, error: drawable(error.message), done: false }),
       );
     },
     remove(app) {

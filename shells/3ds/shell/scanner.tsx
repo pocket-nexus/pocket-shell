@@ -28,7 +28,7 @@ import { isInstallCode, LINK_PAIRING, type ShellSystem } from "./system.ts";
 import { NAV_H } from "../../../ui/bar.tsx";
 import type { NavStack, PageSpec } from "../../../ui/nav.tsx";
 import { COMPACT, SCREEN_H, SCREEN_W, TALL } from "../../../ui/screen.ts";
-import { ellipsize, FONT, toAscii } from "../../../ui/text.ts";
+import { drawable, ellipsize, FONT } from "../../../ui/text.ts";
 
 export const PREVIEW_KEY = "camera.preview";
 
@@ -46,7 +46,7 @@ export function pairingName(uri: string): string {
     const at = part.indexOf("=");
     if (at > 0 && part.slice(0, at) === "n") {
       try {
-        return toAscii(decodeURIComponent(part.slice(at + 1).replace(/\+/g, " "))) || "Computer";
+        return drawable(decodeURIComponent(part.slice(at + 1).replace(/\+/g, " "))) || "Computer";
       } catch {
         return "Computer";
       }
