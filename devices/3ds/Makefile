@@ -13,7 +13,7 @@
 #   POCKETJS_QUICKJS_DIR     directory holding quickjs.h and libquickjs.a
 #   POCKETJS_APP_POCKET      target-thinned guest package to embed as recovery;
 #                            empty builds the runtime alone, with no RomFS
-#   POCKETJS_SYSTEM_FONT     the font pack to link in (devices/system-font.ts)
+#   POCKETJS_SYSTEM_FONT     the font pack to link in (vendor/pocketjs/tools/system-font.ts)
 #   POCKETJS_BUILD_DIR       scratch for objects, the .shbin, the .elf, romfs
 #   POCKETJS_OUT_3DSX        the .3dsx to write
 #   POCKETJS_SMDH_TITLE      SMDH metadata

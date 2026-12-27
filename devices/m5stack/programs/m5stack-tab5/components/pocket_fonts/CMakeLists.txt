@@ -16,13 +16,12 @@ set(POCKET_FONT_PACK "" CACHE FILEPATH "Font pack to flash instead of the one to
 set(pack "${POCKET_FONT_PACK}")
 if(NOT pack)
     get_filename_component(tool "${COMPONENT_DIR}/../../../../tools/system-font.ts" ABSOLUTE)
-    get_filename_component(baker "${COMPONENT_DIR}/../../../../../system-font.ts" ABSOLUTE)
     get_filename_component(pocketjs "${COMPONENT_DIR}/../../../../../../vendor/pocketjs" ABSOLUTE)
     set(pack "${CMAKE_BINARY_DIR}/system-font.pack")
     add_custom_command(
         OUTPUT "${pack}"
         COMMAND "${POCKET_SHELL_BUN}" "${tool}" "${pack}"
-        DEPENDS "${tool}" "${baker}" "${pocketjs}/tools/font-pack.ts" "${pocketjs}/contracts/spec/font-pack.ts"
+        DEPENDS "${tool}" "${pocketjs}/tools/system-font.ts" "${pocketjs}/tools/font-pack.ts" "${pocketjs}/contracts/spec/font-pack.ts"
             "${pocketjs}/contracts/spec/font-pack-model.ts" "${pocketjs}/framework/compiler/bake-font-pack.ts"
             "${pocketjs}/framework/compiler/bake-font.ts"
         VERBATIM)

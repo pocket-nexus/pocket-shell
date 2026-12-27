@@ -23,7 +23,7 @@
 //                                 libpocketjs_3ds_core.a   (build machine, from core/)
 //   3. QuickJS                 -> vendor/pocketjs/dist/3ds/quickjs/libquickjs.a  (container, cached)
 //   3b. makerom (--cia)        -> dist/3ds/makerom/bin/makerom    (container, cached)
-//   3c. devices/system-font.ts -> the font pack linked into the program (cached), and
+//   3c. vendor/pocketjs/tools/system-font.ts -> the font pack linked into the program (cached), and
 //                                 dist/3ds/LICENSE-fonts.txt, which travels with it
 //   4. devices/3ds/Makefile    -> dist/3ds/<output>.3dsx          (container)
 //                                 dist/3ds/<output>.cia  under --cia
@@ -112,7 +112,7 @@ import {
   resolve3dsBuildPlan,
 } from "./tools/profile.ts";
 import { systemLayerArguments } from "../../runtime/manifest/system-layers.ts";
-import { systemFont, systemFontLicense } from "../system-font.ts";
+import { systemFont, systemFontLicense } from "../../vendor/pocketjs/tools/system-font.ts";
 import { makeVariant } from "../../runtime/package/pocket-pack.ts";
 import { checkAppletBundle, checkAppletSources, formatAppletDiagnostics } from "../../runtime/package/applet-check.ts";
 const softwareProfile = THREE_DS_PROFILE;

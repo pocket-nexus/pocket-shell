@@ -105,10 +105,12 @@ services they share**, and a change belongs to one of them:
   SHA-256, photo images, the media stream's headers and the vendored quirc.
   A source calls the platform through `host_services.h`, which each program
   implements once. A change here reaches the `.3dsx` and the Tab5 firmware.
-- `devices/system-font.ts`: bakes the font pack a device program draws
-  run-time text from (PocketJS `docs/SYSTEM-FONT.md`). The 3DS program and the
-  Tab5 firmware each name their strikes and link or flash the pack; the fonts
-  are fetched at build time and are not in this repository.
+- The font pack a device program draws run-time text from (PocketJS
+  `docs/SYSTEM-FONT.md`) is baked by `vendor/pocketjs/tools/system-font.ts`.
+  The 3DS program (`devices/3ds/build.ts`) and the Tab5 firmware
+  (`devices/m5stack/tools/system-font.ts`) each name their strikes and link or
+  flash the pack; the fonts are fetched at build time and are not in this
+  repository.
 - `devices/m5stack/`: the M5Stack Tab5 firmware (ESP-IDF, C and TypeScript):
   the program `programs/m5stack-tab5`, the ESP-IDF components in
   `platforms/esp-idf`, the two apps the image bundles (`apps/`), its tools
