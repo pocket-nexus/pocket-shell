@@ -29,6 +29,12 @@ describe("drawable", () => {
     expect(drawable("Café “ok”… 东京 bar")).toBe("Cafe \"ok\"... bar");
     expect(drawable("东京")).toBe("");
   });
+
+  test("a line of code keeps its spaces", () => {
+    expect(drawable("  if (名) {\t// “x”", true)).toBe("  if (名) { // “x”");
+    host(false);
+    expect(drawable("    return x;  // “x”", true)).toBe("    return x;  // \"x\"");
+  });
 });
 
 /** The wrap as a regex reads it. */

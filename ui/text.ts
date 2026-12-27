@@ -58,12 +58,13 @@ function drawsAnyScript(): boolean {
 
 const PLAIN = /^[\x21-\x7e]+(?: [\x21-\x7e]+)*$/;
 
-/** A run-time string as this host draws it: as it is, or folded to ASCII. Runs of
- *  spaces become one and the ends are trimmed; "\n" stays. */
-export function drawable(text: string): string {
+/** A run-time string as this host draws it: as it is, or folded to ASCII.
+ *  "\n" stays; runs of spaces become one and the ends are trimmed, unless
+ *  `keepSpaces` (a line of code). */
+export function drawable(text: string, keepSpaces = false): string {
   if (PLAIN.test(text)) return text;
-  if (!drawsAnyScript()) return toAscii(text);
-  return text.replace(/[\t\u00a0]/g, " ").replace(/[\x00-\x09\x0b-\x1f\x7f]/g, "").replace(/ {2,}/g, " ").trim();
+  const shown = drawsAnyScript() ? text.replace(/[\t\u00a0]/g, " ").replace(/[\x00-\x09\x0b-\x1f\x7f]/g, "") : toAscii(text);
+  return keepSpaces ? shown : shown.replace(/ {2,}/g, " ").trim();
 }
 
 /** Fold a string to printable ASCII: punctuation to its ASCII spelling,
@@ -89,7 +90,7 @@ function toAscii(text: string): string {
     else if (!out.endsWith(" ")) out += " ";
   }
   // A text with nothing to fold to draws nothing, never a "?".
-  return out.replace(/ {2,}/g, " ").trim();
+  return out;
 }
 
 const widths = new Map<string, number>();
