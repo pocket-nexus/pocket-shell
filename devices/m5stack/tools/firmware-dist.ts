@@ -16,6 +16,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { systemFontLicense } from "../../system-font.ts";
 
 const root = resolve(import.meta.dir, "..");
 const args = process.argv.slice(2);
@@ -62,16 +63,8 @@ for (const [, file] of offsets) {
 }
 const flashArgs = [flasher.write_flash_args.join(" "), ...offsets.map(([offset, file]) => `${offset} ${file}`)].join("\n") + "\n";
 writeFileSync(join(parts, "flash_args"), flashArgs);
-// The system font holds glyphs of these families (tools/system-font.ts); their
-// licence travels with every copy.
-const notices = [
-  "Inter: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)",
-  "Noto Sans SC: Copyright 2014-2021 Adobe (http://www.adobe.com/).",
-  "Noto Emoji: Copyright 2013 Google LLC",
-  "Noto Sans Symbols 2: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/symbols)",
-];
-const inter = readFileSync(resolve(root, "../../vendor/pocketjs/assets/fonts/LICENSE.txt"), "utf8");
-const fontLicense = `The system font in this firmware is made from:\n\n${notices.join("\n")}\n\n${inter.slice(inter.indexOf("This Font Software"))}`;
+// The licence of the system font travels with every copy.
+const fontLicense = systemFontLicense("firmware");
 for (const directory of [parts, out]) writeFileSync(join(directory, "LICENSE-fonts.txt"), fontLicense);
 
 const merged = `${name}.bin`;
@@ -119,7 +112,7 @@ ${layout}
 
 \`SHA256SUMS\` lists the SHA-256 of both files.
 
-The system font holds glyphs of Inter, Noto Sans SC, Noto Emoji and Noto Sans
+The system font holds glyphs of Inter, Noto Sans CJK SC, Noto Emoji and Noto Sans
 Symbols 2, under the SIL Open Font License 1.1 (\`LICENSE-fonts.txt\`).
 `);
 console.log(`${out}: ${merged}, ${zip}, SHA256SUMS, RELEASE.md`);

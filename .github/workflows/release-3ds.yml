@@ -103,7 +103,8 @@ jobs:
           Nintendo 3DS build.
 
           - `.3dsx`: copy to the SD card's `/3ds/` directory and launch with Homebrew Launcher.
-          - `SHA256SUMS`: the binary's checksum.
+          - `LICENSE-fonts.txt`: the licence of the system font in the binary (SIL OFL 1.1).
+          - `SHA256SUMS`: the checksums of both.
           - `build-info.json`: source and PocketJS commits, application version and workflow run.
 
           CI verifies compilation, package headers and checksums. It does not verify a physical console boot or interaction.
@@ -115,7 +116,7 @@ jobs:
           if [ "$draft" = true ]; then
             gh release delete "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --yes
           fi
-          gh release create "$RELEASE_TAG" ./*.3dsx SHA256SUMS build-info.json \
+          gh release create "$RELEASE_TAG" ./*.3dsx LICENSE-fonts.txt SHA256SUMS build-info.json \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "Pocket Shell $RELEASE_TAG" \
             --notes-file "$RUNNER_TEMP/release-notes.md" --draft
           if [ "$RELEASE_PRERELEASE" = true ]; then

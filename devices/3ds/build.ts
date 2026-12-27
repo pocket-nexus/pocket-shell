@@ -23,6 +23,8 @@
 //                                 libpocketjs_3ds_core.a   (build machine, from core/)
 //   3. QuickJS                 -> vendor/pocketjs/dist/3ds/quickjs/libquickjs.a  (container, cached)
 //   3b. makerom (--cia)        -> dist/3ds/makerom/bin/makerom    (container, cached)
+//   3c. devices/system-font.ts -> the font pack linked into the program (cached), and
+//                                 dist/3ds/LICENSE-fonts.txt, which travels with it
 //   4. devices/3ds/Makefile    -> dist/3ds/<output>.3dsx          (container)
 //                                 dist/3ds/<output>.cia  under --cia
 //
@@ -47,6 +49,7 @@
 //   POCKETJS_CORE_LIB      absolute path to libpocketjs_3ds_core.a
 //   POCKETJS_QUICKJS_DIR   directory holding quickjs.h and libquickjs.a
 //   POCKETJS_APP_POCKET    target-thinned recovery guest to embed
+//   POCKETJS_SYSTEM_FONT   the font pack linked into the program's read-only data
 //   POCKETJS_BUILD_DIR     scratch directory for objects, .shbin and the .elf
 //   POCKETJS_OUT_3DSX      the .3dsx path to write
 //   POCKETJS_SMDH_TITLE    application title  (3dsxtool --smdh metadata)
@@ -109,6 +112,7 @@ import {
   resolve3dsBuildPlan,
 } from "./tools/profile.ts";
 import { systemLayerArguments } from "../../runtime/manifest/system-layers.ts";
+import { systemFont, systemFontLicense } from "../system-font.ts";
 import { makeVariant } from "../../runtime/package/pocket-pack.ts";
 import { checkAppletBundle, checkAppletSources, formatAppletDiagnostics } from "../../runtime/package/applet-check.ts";
 const softwareProfile = THREE_DS_PROFILE;
@@ -120,6 +124,22 @@ const repository = fileURLToPath(new URL("../..", import.meta.url));
 const pocketjs = `${repository}vendor/pocketjs/`;
 const hostDirectory = `${repository}devices/3ds/`;
 
+
+/** The strikes of the program's system font (PocketJS docs/SYSTEM-FONT.md), in
+ *  px at raster density 1. The shared kits set most text in 12 and 14 px: both
+ *  weights hold the simplified and traditional Chinese and Japanese sets, and
+ *  12 px regular every character the fonts draw, hangul, signs and emoji among
+ *  them. Titles of 18 to 24 px draw from the 20 px strike. A character a strike
+ *  lacks is drawn from the nearest one that has it. */
+const SYSTEM_FONT = [
+  "12:regular:all",
+  "12:bold:latin,gb2312,big5,jis1",
+  "14:regular:latin,gb2312,big5,jis1",
+  "14:bold:latin,gb2312,big5,jis1",
+  "16:regular:latin,gb2312-1",
+  "16:bold:latin,gb2312-1",
+  "20:bold:latin,gb2312-1",
+];
 
 /** The dev profile's target id; a plan for any other target is rejected. */
 const TARGET_ID = THREE_DS_DEV_TARGET_ID;
@@ -647,6 +667,13 @@ export async function build3ds(argv: readonly string[]): Promise<string> {
   mkdirSync(buildDirectory, { recursive: true });
   writeFileSync(join(buildDirectory, "pocket_profile.h"), threeDsProfileHeader(softwareProfile));
 
+  // The container sees the pack in the build directory. A copy with the bytes
+  // it has keeps its mtime, so make links the object it has.
+  const fontPack = join(buildDirectory, "system-font.pack");
+  const font = readFileSync(await systemFont(SYSTEM_FONT));
+  if (!existsSync(fontPack) || !font.equals(readFileSync(fontPack))) writeFileSync(fontPack, font);
+  writeFileSync(join(args.packageDir, "LICENSE-fonts.txt"), systemFontLicense("program"));
+
   const makerom = args.cia
     ? await ensureMakerom(join(distributionRoot, "makerom"), imageId, mounts)
     : "";
@@ -667,6 +694,7 @@ export async function build3ds(argv: readonly string[]): Promise<string> {
     POCKETJS_CORE_LIB: containerPathFor(coreLibrary, mounts),
     POCKETJS_QUICKJS_DIR: containerPathFor(quickJsDirectory, mounts),
     POCKETJS_APP_POCKET: containerPathFor(pocketOutput, mounts),
+    POCKETJS_SYSTEM_FONT: containerPathFor(fontPack, mounts),
     POCKETJS_BUILD_DIR: containerPathFor(buildDirectory, mounts),
     POCKETJS_OUT_3DSX: containerPathFor(output, mounts),
     POCKETJS_OFFLOAD: plan.features["io.offload"] ? "1" : "",

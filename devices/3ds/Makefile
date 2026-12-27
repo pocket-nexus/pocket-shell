@@ -13,6 +13,7 @@
 #   POCKETJS_QUICKJS_DIR     directory holding quickjs.h and libquickjs.a
 #   POCKETJS_APP_POCKET      target-thinned guest package to embed as recovery;
 #                            empty builds the runtime alone, with no RomFS
+#   POCKETJS_SYSTEM_FONT     the font pack to link in (devices/system-font.ts)
 #   POCKETJS_BUILD_DIR       scratch for objects, the .shbin, the .elf, romfs
 #   POCKETJS_OUT_3DSX        the .3dsx to write
 #   POCKETJS_SMDH_TITLE      SMDH metadata
@@ -143,7 +144,7 @@ QUIRC_OBJECTS := $(BUILD)/quirc/quirc.o $(BUILD)/quirc/decode.o $(BUILD)/quirc/i
 OBJECTS := $(BUILD)/worker.o $(BUILD)/worker_core.o $(BUILD)/worker_quickjs.o $(BUILD)/worker_quickjs_ui.o $(BUILD)/worker_runner.o $(BUILD)/pica_driver.o $(BUILD)/canonical_guest.o $(BUILD)/qjs_program.o $(BUILD)/instance.o $(BUILD)/main.o $(BUILD)/media.o $(BUILD)/offload.o $(BUILD)/soc.o $(BUILD)/svcwire.o $(BUILD)/runtime.o $(BUILD)/devstats.o $(BUILD)/devmenu.o $(BUILD)/native.o $(BUILD)/hbldr.o $(BUILD)/gfx.o $(BUILD)/qjs.o $(BUILD)/input.o $(BUILD)/input_policy.o $(BUILD)/input_source.o $(BUILD)/hooks.o \
   $(BUILD)/sha256.o $(BUILD)/pocket_container.o $(BUILD)/jscan.o $(BUILD)/link2_proto.o $(BUILD)/link2.o $(BUILD)/link2_bsd.o $(BUILD)/link2_guest.o $(BUILD)/link2_channel_qjs.o $(BUILD)/link2_http.o $(BUILD)/link2_host.o $(BUILD)/launcher.o $(BUILD)/services_host.o \
   $(BUILD)/wifi.o $(BUILD)/camera.o \
-  $(BUILD)/stage.o $(BUILD)/agent.o $(QUIRC_OBJECTS) $(BUILD)/vshader_shbin.o $(BUILD)/stage_shbin.o \
+  $(BUILD)/stage.o $(BUILD)/agent.o $(QUIRC_OBJECTS) $(BUILD)/vshader_shbin.o $(BUILD)/stage_shbin.o $(BUILD)/system_font.o \
   $(BUILD)/photos.o $(BUILD)/photos_image.o $(BUILD)/photos_jpeg.o $(BUILD)/fs.o $(BUILD)/transition.o $(BUILD)/bytecode.o $(BUILD)/bundle_compile.o $(BUILD)/push_timing.o $(BUILD)/slot_folders.o
 # A product extension's extension.mk adds to OBJECTS and LIBS, sets EXTENSION_HEADERS
 # to what its objects include, and writes its own rules for generated files.
@@ -189,6 +190,10 @@ $(BUILD)/stage_shbin.s $(BUILD)/stage_shbin.h &: $(BUILD)/stage.shbin
 
 $(BUILD)/stage_shbin.o: $(BUILD)/stage_shbin.s
 	$(CC) $(ARCH) -c $< -o $@
+
+# The system font's pack, read in place from the program's read-only data.
+$(BUILD)/system_font.o: $(SOURCE)/system_font.S $(POCKETJS_SYSTEM_FONT) | $(BUILD)
+	$(CC) $(ARCH) -DPOCKETJS_SYSTEM_FONT='"$(POCKETJS_SYSTEM_FONT)"' -c $< -o $@
 
 # The capture window, the input tape and the viewport reach the C sources as -D
 # defines, so a rebuild driven by source mtimes alone would keep a previous

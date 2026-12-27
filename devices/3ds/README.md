@@ -38,7 +38,8 @@ core/                 one runtime staticlib, its own Cargo workspace and lockfil
 include/pocket_core.h pocket_package_open_source and native resource convenience calls
 include/pocket_profile.h generated host contract facts, hash and operation identifiers
 src/instance.c        package source, whose sections callback states the admitted variant;
-                      input, provider and output registration
+                      input, provider, output and system font registration
+src/system_font.S     the system font's pack, linked in as read-only data
 src/main.c            process boot, reusable guest lifecycle, frame boundary
 src/runtime.c         .pocket reading and admission, immutable package storage, active/rollback state
 src/link2_host.c      the program's side of Pocket Link 2: identity, runtime operations, screenshots, DevTools
@@ -149,8 +150,8 @@ loads its assets natively.
 
 The compose hook runs after the facade attaches the guest and before admission:
 `instance_attach` registers the input source, the product op provider, the
-PICA renderer and both displays on the program's runtime, then the worker
-starts for a package with a worker bundle. The program registers no output of
+PICA renderer, both displays and the system font on the program's runtime,
+then the worker starts for a package with a worker bundle. The program registers no output of
 its own, so the runtime's boot checks require the primary display and the
 profile's auxiliary display. The release hook detaches the worker bridge,
 stops the worker and forgets the runtime before the facade destroys the
@@ -887,7 +888,8 @@ adjacent operations with the same texture and scissor.
 **Each pending screen submission owns its vertex storage and resource leases.**
 Textures and guarded glyph pages are cached by handle, revision and page. A new
 revision allocates new storage; pending submissions keep the prior version until
-retirement. The default 16 MiB cache evicts unpinned least-recently-used entries;
+retirement. A page of the system font is one 512 KiB texture that gains the
+glyphs a frame shows for the first time. The default 16 MiB cache evicts unpinned least-recently-used entries;
 capacity failure rejects a submission without releasing another screen's data.
 Each submission has a 32,768-vertex and 2,048-command limit. The implementation
 allocates its geometry storage per submission; hardware performance acceptance
@@ -927,6 +929,30 @@ the host updates them before the tick and teardown runs after terminal completio
   the vertex colour, and untextured ops bind an 8x8 white texture so that
   single stage covers every op. There is also **no paletted format**, so
   `INDEXED8` is expanded at upload.
+
+## System font
+
+**The program holds the glyphs that run-time text is drawn with**: names,
+messages and titles in Chinese, Japanese and Korean, emoji and signs draw in
+the first frame that shows them, without the companion (PocketJS
+`docs/SYSTEM-FONT.md`). `build.ts` bakes the pack with `devices/system-font.ts`,
+which the Tab5 firmware's build uses too; the first build fetches the Noto
+fonts into `~/.cache/pocket-nexus/fonts` (`POCKET_FONT_CACHE`) and later ones
+read the baked pack there. `src/system_font.S` links it in, and every guest's
+runtime reads it in place.
+
+| Strike | Characters | Size |
+| --- | --- | --- |
+| 12 px | every character the fonts draw | 3.4 MB |
+| 12 px bold, 14 px, 14 px bold | GB 2312, Big5 level 1, JIS X 0208 level 1, Latin, Greek, Cyrillic | 0.8 to 0.95 MB each |
+| 16 px, 16 px bold, 20 px bold | the 3,755 most frequent ideographs, kana, Latin, Greek, Cyrillic | 0.5 to 0.6 MB each |
+
+The pack is **7.6 MB** of the `.3dsx` and of the program's memory. Text of
+another size is scaled from the nearest strike, and so is a character a strike
+lacks: hangul above 12 px is an enlarged 12 px glyph. The licence of the fonts
+is written beside the `.3dsx` as `LICENSE-fonts.txt` and travels with it.
+
+What the larger `.3dsx` adds to a start on a console has not been measured.
 
 ## Capture and the Azahar loop
 
@@ -1023,7 +1049,7 @@ compiler PocketJS pins (`STABLE_RUST_TOOLCHAIN`).
 | `3ds-devmenu.test.ts` | `src/devmenu.c`: one bounded DrawList of rectangles |
 | `3ds-transition.test.ts` | `src/transition.c`: the phases' timing, the scrim's opacity, the indicator's dots |
 | `3ds-bundle-compile.test.ts` | `src/bundle_compile.c` against the pinned QuickJS, on a thread with the 3DS stack limit |
-| `3ds-composition.test.ts` | `core/` linked with `src/instance.c`, `devices/services/pocket_container.c` and PocketJS `platforms/3ds/hooks.c`, `input_source.c`: package admission at the stated sections, the product's providers, exact input |
+| `3ds-composition.test.ts` | `core/` linked with `src/instance.c`, `devices/services/pocket_container.c` and PocketJS `platforms/3ds/hooks.c`, `input_source.c`: package admission at the stated sections, the product's providers, the system font, exact input |
 | `3ds-soc.test.ts` | `platform/soc.c` against a fake libctru (`test/fixtures/3ds-soc`) under ASan and UBSan: concurrent initialization, the cooldown, recovery and shutdown |
 | `camera-photo.test.ts` | `devices/services/photos_image.c` and `src/photos_jpeg.c`, the C constants against `runtime/spec/camera.ts`, the sim's camera host |
 | `pocket3d-delivery.test.ts` | `src/packs_delivery.c` against PocketJS `tools/pocket3d-delivery.ts` over loopback |
