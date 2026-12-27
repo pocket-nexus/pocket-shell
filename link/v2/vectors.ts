@@ -12,6 +12,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   LINK2_APP_EVENT_WINDOW,
   LINK2_APP_FRAME_STREAM,
@@ -72,7 +73,7 @@ import {
   toHex,
 } from "./protocol.ts";
 
-const ROOT = join(dirname(new URL(import.meta.url).pathname), "../..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 export const VECTOR_DIR = join(ROOT, "link/vectors");
 
 const utf8 = new TextEncoder();

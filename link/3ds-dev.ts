@@ -29,10 +29,11 @@
 import { $ } from "bun";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { EXIT, main as link } from "./v2/cli.ts";
 import { linkHome } from "./v2/store.ts";
 
-const ROOT = new URL("..", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 /** The 3DS build of the apps `--app` names (the launcher, `shell`, and the
  *  applets): the guest package, or the .3dsx that embeds it. */
 const BUILD_3DS = join(ROOT, "shells/3ds/scripts/3ds.ts");
