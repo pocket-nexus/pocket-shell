@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// ui/text.ts — text that fits: ASCII folding for runtime strings,
-// measured ellipsis and greedy word wrap.
+// ui/text.ts — run-time text that a host can draw and that fits its place.
 //
-// The 3DS bakes its glyph atlases at build time from the characters in the
-// bundle plus printable ASCII. Strings that arrive at run time (SSIDs, Mac
-// names, Hacker News titles) can hold anything, so they are folded to ASCII
-// before they reach a <Text>. The text engine breaks lines only on "\n" and
-// paints past its box, so every runtime string is either ellipsized or
-// wrapped against a measured width here.
+// Strings that arrive at run time (SSIDs, computers' names, titles, posts)
+// hold any character. A host with a system font (PocketJS docs/SYSTEM-FONT.md)
+// draws them as they are. A host without one draws the atlases baked at build
+// time, which hold printable ASCII and the bundle's own literals, so there a
+// string is folded to ASCII. `drawable` is the one place that decides, and
+// every run-time string goes through it before it is measured.
+//
+// The text engine breaks lines only on "\n" and paints past its box, so every
+// such string is either ellipsized or wrapped against a measured width here.
 
 import { getOps } from "@pocketjs/framework/host";
 
@@ -45,10 +47,29 @@ const FOLD = new Map<number, string>([
   [0x00fe, "th"], [0x00f0, "d"],
 ]);
 
-/** Fold a runtime string to printable ASCII: punctuation to its ASCII
- *  spelling, accented Latin to its base letter, anything else to a word
- *  break. */
-export function toAscii(text: string): string {
+let systemFont: { ops: unknown; present: boolean } | null = null;
+
+/** Whether a font slot draws any script on this host. */
+function drawsAnyScript(): boolean {
+  const ops = getOps();
+  if (systemFont?.ops !== ops) systemFont = { ops, present: ops.hasSystemFont?.() === true };
+  return systemFont.present;
+}
+
+const PLAIN = /^[\x21-\x7e]+(?: [\x21-\x7e]+)*$/;
+
+/** A run-time string as this host draws it: as it is, or folded to ASCII.
+ *  "\n" stays; runs of spaces become one and the ends are trimmed, unless
+ *  `keepSpaces` (a line of code). */
+export function drawable(text: string, keepSpaces = false): string {
+  if (PLAIN.test(text)) return text;
+  const shown = drawsAnyScript() ? text.replace(/[\t\u00a0]/g, " ").replace(/[\x00-\x09\x0b-\x1f\x7f]/g, "") : toAscii(text);
+  return keepSpaces ? shown : shown.replace(/ {2,}/g, " ").trim();
+}
+
+/** Fold a string to printable ASCII: punctuation to its ASCII spelling,
+ *  accented Latin to its base letter, anything else to a word break. */
+function toAscii(text: string): string {
   let out = "";
   let decomposed = text;
   try {
@@ -68,9 +89,8 @@ export function toAscii(text: string): string {
     // "evan的MacBook Pro" reads "evan MacBook Pro", not "evan?MacBook Pro".
     else if (!out.endsWith(" ")) out += " ";
   }
-  // A text with nothing to fold to draws nothing, never a "?": where glyphs
-  // can arrive, it shows as skeleton bars until they do (ui/skeleton.tsx).
-  return out.replace(/ {2,}/g, " ").trim();
+  // A text with nothing to fold to draws nothing, never a "?".
+  return out;
 }
 
 const widths = new Map<string, number>();
@@ -88,78 +108,126 @@ export function measure(text: string, slot: number): number {
   return width;
 }
 
+/** The width of one character in a slot. Wrapping and cutting read a text a
+ *  character at a time, and a host call for each costs more than the rest. */
+const advances = new Map<number, Map<number, number>>();
+function advance(cp: number, slot: number): number {
+  let known = advances.get(slot);
+  if (!known) advances.set(slot, (known = new Map()));
+  let width = known.get(cp);
+  if (width === undefined) {
+    width = getOps().measureText(String.fromCodePoint(cp), slot);
+    if (known.size > 4096) known.clear();
+    known.set(cp, width);
+  }
+  return width;
+}
+
 const ELLIPSIS = "...";
 
 /** The longest prefix that fits maxW, with "..." when it was cut. */
 export function ellipsize(text: string, slot: number, maxW: number, tracking = 0): string {
   // `tracking` (the style prop) adds that many px after every glyph but the last.
-  const width = (t: string) => measure(t, slot) + tracking * Math.max(0, t.length - 1);
-  if (width(text) <= maxW) return text;
+  if (measure(text, slot) + tracking * Math.max(0, text.length - 1) <= maxW) return text;
+  return cut(text, slot, maxW, tracking);
+}
+
+/** The longest prefix that fits with "..." after it. */
+function cut(text: string, slot: number, maxW: number, tracking = 0): string {
   const room = maxW - measure(ELLIPSIS, slot) - tracking * ELLIPSIS.length;
-  let low = 0;
-  let high = text.length;
-  while (low < high) {
-    const mid = (low + high + 1) >> 1;
-    if (width(text.slice(0, mid)) <= room) low = mid;
-    else high = mid - 1;
+  let width = 0;
+  let at = 0;
+  while (at < text.length) {
+    const cp = text.codePointAt(at)!;
+    width += advance(cp, slot) + (at > 0 ? tracking : 0);
+    if (width > room) break;
+    at += cp > 0xffff ? 2 : 1;
   }
-  return text.slice(0, low).trimEnd() + ELLIPSIS;
+  return text.slice(0, at).trimEnd() + ELLIPSIS;
 }
 
-/** A line that was cut short: the longest prefix that still fits with "...". */
-function cut(text: string, slot: number, maxW: number): string {
-  const room = maxW - measure(ELLIPSIS, slot);
-  let end = text.length;
-  while (end > 0 && measure(text.slice(0, end), slot) > room) end--;
-  return text.slice(0, end).trimEnd() + ELLIPSIS;
+/** Characters a line breaks before and after: ideographs, kana, hangul, emoji. */
+const breaksAnywhere = (cp: number) => cp >= 0x2e80;
+
+/** Closing punctuation, which hangs at a line's end instead of opening the
+ *  next one. Code points for the reason FOLD has. */
+const CLOSING = new Set([
+  0xff0c, 0x3002, 0xff01, 0xff1f, 0xff1a, 0xff1b, 0x3001, 0xff09, 0x300b, 0x300d, 0x300f, 0x201d, 0x2019, 0x2026,
+  0x2c, 0x2e, 0x21, 0x3f, 0x3a, 0x3b, 0x29, 0x5d,
+]);
+
+/** \s, but for the two ideographic ones, which are characters of a line. */
+function isSpace(c: number): boolean {
+  return c === 0x20 || (c >= 0x09 && c <= 0x0d) || c === 0xa0 || c === 0x1680 || (c >= 0x2000 && c <= 0x200a) || c === 0x2028 || c === 0x2029 || c === 0x202f || c === 0x205f;
 }
 
-/** Greedy word wrap into lines no wider than maxW. Paragraph breaks ("\n")
- *  are kept; a word wider than the line is split. With maxLines, the last
- *  kept line ends in "..." when text was dropped. */
+/** Greedy wrap into lines no wider than maxW: at spaces, before and after a
+ *  character of a script without spaces, and inside a word wider than a line
+ *  (a URL). Paragraph breaks ("\n") are kept. With maxLines, the last kept
+ *  line ends in "..." when text was dropped.
+ *
+ *  The text is read by index: tokens from a /u regex and string iterators cost
+ *  QuickJS about 29 ms for a 140-character Japanese post on an Old 3DS. */
 export function wrap(text: string, slot: number, maxW: number, maxLines = Infinity): string[] {
   const lines: string[] = [];
-  const space = measure(" ", slot);
+  const space = advance(0x20, slot);
   for (const paragraph of text.split("\n")) {
-    if (lines.length >= maxLines) break;
-    if (paragraph.trim() === "") {
-      lines.push("");
-      continue;
-    }
+    if (lines.length > maxLines) break;
+    const end = paragraph.length;
     let line = "";
     let lineW = 0;
-    for (const word of paragraph.split(" ")) {
-      if (word === "") continue;
-      let wordW = measure(word, slot);
-      let rest = word;
-      if (wordW > maxW) {
-        // A token wider than the line (a URL): break it by characters.
-        if (line !== "") {
+    let at = 0;
+    while (at < end) {
+      const start = at;
+      const first = paragraph.codePointAt(at)!;
+      if (isSpace(first)) {
+        do at++; while (at < end && isSpace(paragraph.charCodeAt(at)));
+        if (line === "") continue;
+        if (lineW + space > maxW) {
           lines.push(line);
           line = "";
           lineW = 0;
+        } else {
+          line += " ";
+          lineW += space;
         }
-        while (measure(rest, slot) > maxW) {
-          let cut = 1;
-          while (cut < rest.length && measure(rest.slice(0, cut + 1), slot) <= maxW) cut++;
-          lines.push(rest.slice(0, cut));
-          rest = rest.slice(cut);
-        }
-        wordW = measure(rest, slot);
+        continue;
       }
-      if (line === "") {
-        line = rest;
-        lineW = wordW;
-      } else if (lineW + space + wordW <= maxW) {
-        line += " " + rest;
-        lineW += space + wordW;
+      let tokenW = 0;
+      if (breaksAnywhere(first)) {
+        tokenW = advance(first, slot);
+        at += first > 0xffff ? 2 : 1;
       } else {
-        lines.push(line);
-        line = rest;
-        lineW = wordW;
+        // Below U+2E80 every character is one UTF-16 unit.
+        for (let c = first; at < end && !breaksAnywhere(c) && !isSpace(c); c = paragraph.charCodeAt(at)) {
+          tokenW += advance(c, slot);
+          at++;
+        }
       }
+      const token = paragraph.slice(start, at);
+      if (lineW + tokenW <= maxW || (token.length <= 2 && CLOSING.has(first))) {
+        line += token;
+        lineW += tokenW;
+        continue;
+      }
+      if (tokenW > maxW && !breaksAnywhere(first)) {
+        for (let index = start; index < at; index++) {
+          const w = advance(paragraph.charCodeAt(index), slot);
+          if (lineW + w > maxW && line !== "") {
+            lines.push(line.trimEnd());
+            line = "";
+            lineW = 0;
+          }
+          line += paragraph[index];
+          lineW += w;
+        }
+        continue;
+      }
+      if (line.trim() !== "") lines.push(line.trimEnd());
+      line = token;
+      lineW = tokenW;
     }
-    if (line !== "") lines.push(line);
+    lines.push(line.trimEnd());
   }
   while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
   if (lines.length > maxLines) {

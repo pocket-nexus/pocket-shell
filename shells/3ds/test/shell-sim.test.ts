@@ -8,12 +8,13 @@
 // POCKET_SHELL_SHOTS=<dir> also writes top/bottom PNGs of each main screen.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BTN } from "../../../vendor/pocketjs/contracts/spec/spec.ts";
 import type { LinkCatalogApp } from "../../../runtime/spec/link.ts";
 import { bootConsole3ds, type Console3ds, type Console3dsOptions } from "../../../runtime/sim/console-3ds.ts";
+import type { SimWifiFixture } from "../../../runtime/sim/wifi.ts";
 import { createSimFsHost } from "../../../vendor/pocketjs/platforms/sim/fs.ts";
 import { encodePNG } from "../../../vendor/pocketjs/tools/png.ts";
 import { buildGuest } from "./build.ts";
@@ -485,6 +486,20 @@ describe("settings", () => {
     await home.press(BTN.CROSS);
     await home.run(24);
     expect(home.texts("auxiliary")).toContain("Studio 5G");
+  });
+
+  test("a network's name is shown as it is where the host has a system font, else in ASCII", async () => {
+    const wifi: SimWifiFixture = { saved: ["家里的网络 5G", "Café", "办公室"], connected: 0 };
+    const systemFont = new Uint8Array(readFileSync(join(import.meta.dir, "../../../vendor/pocketjs/engine/core/tests/data/system-font.pack")));
+    for (const [options, names] of [[{ wifi, systemFont }, ["家里的网络 5G", "Café", "办公室"]], [{ wifi }, ["5G", "Cafe"]]] as const) {
+      const home = await boot(options);
+      await home.run(10);
+      await openSettings(home);
+      await home.tapText("Wi-Fi");
+      await home.run(24);
+      const shown = home.texts("auxiliary");
+      for (const name of names) expect(shown).toContain(name);
+    }
   });
 
   test("the Wi-Fi switch turns the radio off", async () => {
