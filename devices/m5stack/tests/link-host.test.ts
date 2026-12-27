@@ -104,7 +104,9 @@ describe("the Tab5 on Pocket Link 2", () => {
         const path = new URL(request.url).pathname;
         if (path === "/slow") return new Promise(() => {});
         const [status, body] = path.startsWith("/x/") ? [200, { app: request.app }] : [404, { error: `no service named ${path.split("/")[1]}` }];
-        return { status, url: request.url, headers: [["content-type", "application/json"]], body: new TextEncoder().encode(JSON.stringify(body)) };
+        // More fields than one fact holds, those an applet reads last.
+        const wide: [string, string][] = path === "/x/wide" ? [["x-policy", "p".repeat(600)], ["x-hosts", "h".repeat(400)], ["x-short", "s"], ["link", '<https://a.test/?page=2>; rel="next"']] : [];
+        return { status, url: request.url, headers: [...wide, ["content-type", "application/json"]], body: new TextEncoder().encode(JSON.stringify(body)) };
       },
     });
     await hub.listen();
@@ -194,10 +196,19 @@ describe("the Tab5 on Pocket Link 2", () => {
     expect(runtime.identity).toEqual({ id: deviceId, name: "Harness", model: "M5Stack Tab5", target: "tab5-home", hostAbi: 7 });
     expect(runtime.features).toEqual(["apps", "catalog", "install", "net.http", "runtime", "runtime.remove"]);
 
+    // A field that does not fit is left out, and those an applet reads come first.
+    const wide = lines.find((line) => line.startsWith("head https://companion.pocket/x/wide "))!;
+    expect(JSON.parse(wide.slice(wide.indexOf("{")))).toEqual({
+      status: 200,
+      url: "https://companion.pocket/x/wide",
+      headers: { link: '<https://a.test/?page=2>; rel="next"', "content-type": "application/json", "x-policy": "p".repeat(600), "x-short": "s" },
+    });
+
     // Each request is net.http for the app that runs: the applet, then the launcher.
     const fetches = lines.filter((line) => line.startsWith("fetch "));
     expect(fetches).toEqual([
       'fetch https://companion.pocket/nothing/here 404 0 {"error":"no service named nothing"}',
+      'fetch https://companion.pocket/x/wide 200 0 {"app":"dev.pocket-nexus.hn"}',
       'fetch https://companion.pocket/x/status 200 0 {"app":"dev.pocket-nexus.hn"}',
       'fetch https://companion.pocket/x/status 200 0 {"app":"dev.pocket-nexus.shell"}',
     ]);
@@ -297,7 +308,7 @@ describe("the Tab5 on Pocket Link 2", () => {
     expect(memory.list().map((record) => record.id)).toEqual([deviceId]);
     // The firmware wrote the key file; the link carries a request; the next start links from the file.
     expect(readdirSync(join(linkDir, "companions")).filter((name) => name.endsWith(".txt"))).toEqual([`${hub.id}.txt`]);
-    expect(lines.slice(5)).toEqual([
+    expect(lines.slice(5).filter((line) => !line.startsWith("head "))).toEqual([
       "status linked",
       "pair paired",
       'fetch https://companion.pocket/x/status 200 0 {"app":"dev.pocket-nexus.shell"}',
