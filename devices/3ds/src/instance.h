@@ -12,9 +12,9 @@
  * the sections of its admitted variant (PocketRuntimePackage.sections).
  * Runtime keeps native asset loading on for it. */
 const pocket_package_source_v1 *instance_package_source(void);
-/* Register the input source, product op provider, PICA renderer and both
- * displays on a program's runtime before boot. One runtime at a time; false
- * leaves nothing attached. */
+/* Register the input source, product op provider, PICA renderer, both
+ * displays and the system font on a program's runtime before boot. One runtime
+ * at a time; false leaves nothing attached. */
 bool instance_attach(pocket_runtime *runtime);
 /* Forget the attached runtime before its program is destroyed. */
 void instance_detach(void);

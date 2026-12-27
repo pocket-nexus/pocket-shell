@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // bun scripts/release-3ds.ts stage — copy the built .3dsx into dist/release
-// under the repository's version, with SHA256SUMS and build-info.json.
+// under the repository's version, with the licence of its system font,
+// SHA256SUMS and build-info.json.
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -31,6 +32,8 @@ if (import.meta.main) {
     validateBinary(extension, bytes);
     return { path, name: `${product}-v${version}.${extension}`, sha256: createHash("sha256").update(bytes).digest("hex") };
   });
+  const license = resolve(root, "dist/3ds/LICENSE-fonts.txt");
+  files.push({ path: license, name: "LICENSE-fonts.txt", sha256: createHash("sha256").update(readFileSync(license)).digest("hex") });
   mkdirSync(output, { recursive: true });
   for (const file of files) copyFileSync(file.path, resolve(output, file.name));
   writeFileSync(resolve(output, "SHA256SUMS"), files.map((file) => `${file.sha256}  ${file.name}\n`).join(""));

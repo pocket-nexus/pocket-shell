@@ -5,8 +5,8 @@
 // includes it) and the `.pocket` reader (devices/services/pocket_container.c):
 // the archive's inspection admits the variant the package source states and
 // reads its surfaces, features and slot, the archive registers no output of
-// its own, the package source and the product's op provider attach before
-// boot, and a frame's buttons, analog lanes and auxiliary touch reach the
+// its own, the package source, the product's op provider and the system font
+// attach before boot, and a frame's buttons, analog lanes and auxiliary touch reach the
 // guest exactly.
 //
 // This is the composition half of PocketJS tests/pica-driver.test.ts; the
@@ -15,7 +15,7 @@
 
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { POCKET_BINDING_GENERATION } from "../../../vendor/pocketjs/contracts/spec/binding-generation.ts";
 import { encodeIdentity, encodePocketPackage } from "../../../runtime/spec/pocket-package.ts";
@@ -53,7 +53,10 @@ test.skipIf(!cc)("the product archive admits a package, attaches the product's p
     { kind: 3, bytes: encoder.encode("test\0") },
   ] }] });
   const slot = createHash("sha256").update("test.3ds").digest("hex").slice(0, 16);
-  writeFileSync(join(runDir, "package_fixture.h"), `static const uint8_t package_bytes[] = {${[...packageBytes].join(",")}};\n#define FIXTURE_SLOT "${slot}"\n`);
+  // In place of src/system_font.S, a pack of a few glyphs.
+  const font = readFileSync(join(pocketjs, "engine/core/tests/data/system-font.pack"));
+  writeFileSync(join(runDir, "package_fixture.h"), `static const uint8_t package_bytes[] = {${[...packageBytes].join(",")}};\n#define FIXTURE_SLOT "${slot}"\n` +
+    `_Alignas(4) const uint8_t pocket_system_font[] = {${[...font].join(",")}};\nconst uint32_t pocket_system_font_size = sizeof pocket_system_font;\n`);
   // The product archive: pocket-archive, the 3DS package inspection and the
   // native program without built-in outputs or hooks, as the .3dsx links it.
   run(["cargo", `+${STABLE_RUST_TOOLCHAIN}`, "rustc", "--lib", "--crate-type", "staticlib", "--locked", "--manifest-path", join(product, "core/Cargo.toml"),

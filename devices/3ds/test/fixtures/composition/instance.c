@@ -137,6 +137,9 @@ static int32_t initialize_guest(void *self, pocket_runtime *runtime,
   assert(!pocket_runtime_op(runtime, POCKET_3DS_OP_appTable, NULL, 0, &result));
   assert(result.tag == POCKET_RESULT_BYTES && result.byte_length == 11 &&
          !memcmp(result.bytes, "{\"apps\":[]}", 11));
+  /* The guest sees the system font instance_attach gave the runtime. */
+  assert(!pocket_runtime_op(runtime, POCKET_OP_hasSystemFont, NULL, 0, &result));
+  assert(result.tag == POCKET_RESULT_I64 && result.integer == 1);
   pocket_op_arg arg = bytes((const uint8_t *)"fixture", 7);
   assert(!pocket_runtime_op(runtime, POCKET_3DS_OP_svcOpen, &arg, sizeof arg,
                             &result));

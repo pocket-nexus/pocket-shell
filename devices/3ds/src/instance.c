@@ -4,9 +4,9 @@
 #error "POCKETJS_HOST_ABI must match POCKET_BINDING_GENERATION"
 #endif
 /* 3DS drivers on a native program's runtime: the package source, input
- * source, product op provider, PICA renderer and both displays. The program
- * and its facade (PocketJS programs/native/quickjs) own the runtime; qjs.c attaches
- * these before boot. */
+ * source, product op provider, PICA renderer, both displays and the system
+ * font. The program and its facade (PocketJS programs/native/quickjs) own the
+ * runtime; qjs.c attaches these before boot. */
 #include "instance.h"
 #include "input_source.h"
 #include "devstats.h"
@@ -19,6 +19,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+/* The font pack every guest's text is drawn from (system_font.S). */
+extern const uint8_t pocket_system_font[];
+extern const uint32_t pocket_system_font_size;
 static pocket_runtime *active;
 static pocket_3ds_input_source input;
 static char provider_text[8193];
@@ -147,7 +150,9 @@ bool instance_attach(pocket_runtime *runtime) {
   if (pocket_runtime_add_input_source(active, pocket_3ds_input_source_vtable(), &input) ||
       pocket_runtime_add_op_provider(active, &provider_api, NULL, operations,
                                      sizeof operations / sizeof *operations) ||
-      !gfx_register(active)) {
+      !gfx_register(active) ||
+      pocket_runtime_set_system_font(active, pocket_system_font,
+                                     pocket_system_font_size)) {
     instance_detach();
     return false;
   }
