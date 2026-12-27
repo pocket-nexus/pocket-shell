@@ -49,6 +49,7 @@ export interface SimInstalledApp {
   id: string;
   title: string;
   version: string;
+  hash: string;
   bytes: number;
 }
 
@@ -175,7 +176,7 @@ export function createSimLinkHost(fixture: SimLinkFixture = {}, hooks: SimLinkHo
           visible.push({ t: "install.progress", id, app: appId, received, bytes: app.bytes }));
       }
       schedule((steps + 1) * stepTicks, () => {
-        hooks.onInstalled?.({ output: app.output, id: app.id, title: app.title, version: app.version, bytes: app.bytes });
+        hooks.onInstalled?.({ output: app.output, id: app.id, title: app.title, version: app.version, hash: app.hash, bytes: app.bytes });
         visible.push({ t: "install.done", id, app: appId, output: app.output, hash: app.hash });
       });
       return id;

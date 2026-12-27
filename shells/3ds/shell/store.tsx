@@ -35,13 +35,15 @@ const SCAN_ID = "store.scan";
 
 export type StoreAction = "get" | "update" | "open" | "installing" | "retry";
 
-/** What a catalog row's pill offers, given the installed table. */
-export function storeAction(app: LinkCatalogApp, installed: readonly { id: string; version: string }[], install: Install | undefined): StoreAction {
+/** What a catalog row's pill offers, given the installed table. The package
+ *  decides, not its version: a Hub compiles an applet from its source again
+ *  without a new version. */
+export function storeAction(app: LinkCatalogApp, installed: readonly { id: string; hash: string }[], install: Install | undefined): StoreAction {
   if (install && !install.done && !install.error) return "installing";
   if (install?.error) return "retry";
   const have = installed.find((entry) => entry.id === app.id);
   if (!have) return "get";
-  return have.version === app.version ? "open" : "update";
+  return have.hash === app.hash ? "open" : "update";
 }
 
 export interface StoreEnv {

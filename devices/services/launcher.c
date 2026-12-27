@@ -292,6 +292,10 @@ const char *launcher_table_json(void) {
     jbuf_cstring(out, app->title);
     jbuf_text(out, ",\"version\":");
     jbuf_cstring(out, app->version);
+    char hash[17];
+    snprintf(hash, sizeof hash, "%016llx", (unsigned long long)app->hash);
+    jbuf_text(out, ",\"hash\":");
+    jbuf_cstring(out, hash);
     jbuf_text(out, ",\"bytes\":");
     jbuf_u64(out, app->bytes);
     jbuf_text(out, "}");
